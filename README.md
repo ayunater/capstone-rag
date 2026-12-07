@@ -82,7 +82,42 @@ Verified on the first two corpus files:
 Known limits: box-drawn tables come out ragged (`│ │ │ ●`), and scanned pages need the
 page-image retriever (January), not OCR, for this project.
 
+## Day 3 - done
+
+`src/chunker.py` cuts pages into chunks that never cross a page boundary, so a citation
+can only ever name one page.
+
+Rules, and why each one exists:
+
+| Rule | Why |
+| --- | --- |
+| never cross pages | a chunk from two pages makes "cited page 41" a lie |
+| strip margin lines repeated across pages | `RP2040 Datasheet` on all 615 pages is noise in every embedding |
+| table/code pages stay whole (up to 4x size) | a register table split between rows is unreadable for both the embedder and the model |
+| ~800 chars, 1.2x hard cap, 120 overlap | fits the embedder's context with room for the question, overlap stops a definition being cut in half |
+| rebase a <120 char page stub | avoids junk chunks like "PIECES" |
+
+```bash
+python -m src.chunker data/pdfs/rp2040-datasheet.pdf --pages 201 --chars 400
+python -m src.chunker data/pdfs/ostep-cpu-intro.pdf --write
+```
+
+Measured:
+
+| File | Chunks | Median | Max | Margin lines removed |
+| --- | --- | --- | --- | --- |
+| `ostep-cpu-intro.pdf` | 48 | 605c | 1,904c | 6 |
+| `rp2040-datasheet.pdf` | 2,083 | 759c | 3,196c | 4 |
+
+Datasheet page 201 (three register tables) comes out as exactly one chunk with every
+row intact and the footer gone - the Day 3 done-when.
+
+Chunks are saved to `index/chunks/<first 12 chars of sha256>.jsonl`, one JSON object per
+line with `chunk_id` (`doc_id:page:ordinal`), `pdf_sha256`, `doc_id`, `page`, `ordinal`,
+`text`, `chars`. Same PDF bytes always produce the same index path, whatever the file is
+called.
+
 ## Next
 
-Day 3 (9 Dec): chunk text while keeping `doc_id` + page number on every chunk; check a
-table-heavy page looks sensible after chunking.
+Day 4 (10 Dec): embed chunks with `nomic-embed-text` through Ollama, store vectors next
+to the chunk records, and prove a second run loads them without recomputing.

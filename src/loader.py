@@ -14,6 +14,7 @@ so it matches what a reader sees in the corner of the page.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import unicodedata
@@ -55,6 +56,7 @@ class Page:
 class Document:
     doc_id: str
     path: Path
+    sha256: str  # identity of the file's bytes: the key the index is stored under
     pages: list[Page]
 
     @property
@@ -90,6 +92,13 @@ def clean_text(raw: str) -> str:
     text = re.sub(r"[ \t]+\n", "\n", text)  # trailing spaces on a line
     text = re.sub(r"\n{3,}", "\n\n", text)  # keep paragraph breaks, drop runs
     return text.strip()
+
+
+def file_sha256(path: Path) -> str:
+    """Hash the actual bytes. Two copies of the same PDF share one index; an edited
+    PDF gets a new hash and therefore its own index."""
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def load_pdf(path: str | Path, *, sort_blocks: bool = True) -> Document:
@@ -132,7 +141,7 @@ def load_pdf(path: str | Path, *, sort_blocks: bool = True) -> Document:
     if not pages:
         raise PdfError(f"{path.name} has no pages.")
 
-    return Document(doc_id=doc_id, path=path, pages=pages)
+    return Document(doc_id=doc_id, path=path, sha256=file_sha256(path), pages=pages)
 
 
 def load_dir(folder: str | Path) -> list[Document]:
@@ -168,7 +177,8 @@ def main(argv: list[str] | None = None) -> int:
 
     document = load_pdf(args.pdf)
 
-    print(f"{document.path.name}  ->  id={document.doc_id}  pages={document.page_count}")
+    print(f"{document.path.name}  ->  id={document.doc_id}  sha256={document.sha256[:12]}  "
+          f"pages={document.page_count}")
     for number in _parse_pages(args.pages, document.page_count):
         page = document.pages[number - 1]
         print(f"\n--- page {page.number}/{document.page_count} | {page.char_count} chars | "
