@@ -38,6 +38,14 @@ capstone-rag/
 
 Code folders (`src/`, `app/`) get created with the tasks that need them, not before.
 
+### Note on the OneDrive-synced desktop
+
+This project lives on the desktop, which Windows redirects to `C:\Users\Ayush\OneDrive\Desktop`.
+OneDrive treats `.venv` as thousands of tiny files it may offload ("free up space"), which breaks the
+interpreter. If imports suddenly fail with missing modules, right-click the project folder, choose
+**Always keep on this device**, and as a last resort rebuild the venv with
+`python -m venv .venv && .venv\Scripts\pip install -r requirements.lock.txt`.
+
 ## Day 1 - done
 
 - [x] Git repo on `main`
