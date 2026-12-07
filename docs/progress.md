@@ -1,0 +1,171 @@
+# Progress report: what exists, why, and how to explain it
+
+Capstone: a desktop multimodal RAG assistant for technical PDFs. Ask a question, get an
+answer grounded in your own documents, with the document and page cited, and the cited
+page image shown beside the answer. Text retrieval comes first; a page-image retriever
+(ColSmol) is added in January so tables and diagrams can be found too.
+
+Everything below is implemented, run on real files, and committed.
+
+---
+
+## 1. The pipeline, and how far it is built
+
+```
+PDF ──► pages ──► chunks ──► vectors ──► search ──► answer
+        done      done       next        next       next
+```
+
+| Stage | What it does | Status |
+| --- | --- | --- |
+| Load | PyMuPDF reads each page, keeps page number, size, image count | done |
+| Chunk | cuts text into 800-char pieces that never cross a page | done |
+| Embed | `nomic-embed-text` via Ollama, 768-dim, cached on disk | next |
+| Retrieve | top-k by cosine similarity, returns chunks with pages | next |
+| Answer | vision model writes the reply from retrieved text, cites pages | next |
+
+The backend is plain functions (`ask(question)` returns answer + sources); the UI is a thin
+layer on top, added at the end of December.
+
+## 2. What is built
+
+| File | Lines | Job |
+| --- | --- | --- |
+| `src/loader.py` | 200 | PDF → `Document` with `Page` objects, each carrying its 1-based page number |
+| `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
+| `src/corpus.py` | 88 | reads the corpus manifest, builds all chunk files |
+| `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
+| `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
+
+Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,997 chunks**,
+5.5 MB of chunk JSON.
+
+## 3. Five decisions, and the reason for each
+
+This is the part worth explaining, because each one is a trade-off rather than a feature.
+
+**a. A chunk never crosses a page boundary.**
+Citations are the product. If a chunk straddles pages 41 and 42, the answer can only say
+"pages 41-42", which is weaker and occasionally wrong. Cost: some pages end with a short
+chunk; the chunker folds anything under 120 characters back into its neighbour.
+
+**b. Running headers and footers are removed, but only at the page edges.**
+"The Abstraction: The Process 3" appears on every page of an OSTEP chapter; "RP2040
+Datasheet" appears 615 times. Left in, they dominate the embedding for every chunk and make
+unrelated pages look similar. Detection: mask digits, look at the first/last two lines,
+drop any line that repeats across many pages. Restricting to edges is what stops a repeated
+figure caption in the middle of a page from being deleted.
+
+**c. Table and code pages are kept whole, up to four times the normal chunk size.**
+A register table split between row "31:10" and row "9:8" is meaningless to both the
+embedder and the language model. Measured effect: datasheet page 201 holds three register
+tables and becomes one 2,828-character chunk with every row intact.
+
+**d. The index is named by a hash of the PDF's bytes.**
+`index/chunks/<sha256[:12]>.jsonl`. Same bytes give the same index whatever the file is
+called, two chats can share one index, and an edited PDF automatically gets a new one.
+The model name is stored with the vectors later, because vectors from different models
+cannot be compared.
+
+**e. Page ranges live in the manifest, not in edited PDFs.**
+The RP2040 datasheet is CC BY-ND: the file must stay unmodified, so "only a few chapters"
+cannot mean cutting it up. `data/sources.json` records `"pages": "9-60,195-215,583-600"`,
+so the index uses 91 of 615 pages while the file on disk is untouched. The same field
+trims the 500-page textbooks later without touching code.
+
+## 4. Things testing caught (use these in the report)
+
+1. **A table was silently split across three chunks.** First version used a 1.5× hard cap;
+   page 201 was 2,828 characters, so even the table branch split it. Raised the table cap to
+   4× and verified the page now yields exactly one chunk.
+2. **The CLI crashed on table pages.** Piping output on Windows defaults to cp1252, and
+   `│` is not in cp1252, so printing a table raised `UnicodeEncodeError`. Fixed by
+   reconfiguring stdout to UTF-8 with `errors="replace"`.
+3. **A scanned chapter returned text without failing.** Three of four pages had no text
+   layer. The loader now reports `has_text_layer` and lists empty pages, instead of
+   pretending the page was empty content.
+4. **Footers are per chapter, not per book.** The datasheet footer says "System Description",
+   "PIO" or "Peripherals" depending on the section, so "repeats on more than half the pages"
+   missed them. Replaced with edge-line detection at a 5% threshold, which catches all four.
+5. **Figure caption labels nearly got deleted** by the furniture filter, because
+   "Figure 12." is a short repeated edge line. Added an exception for `Figure N.` / `Table N.`.
+
+## 5. Corpus and licensing
+
+| Document | Pages | Indexed | Licence |
+| --- | --- | --- | --- |
+| OSTEP ch. 4, 5, 18, 26 | 59 | 59 | free PDF, © Arpaci-Dusseau |
+| Lessons In Electric Circuits I, IV | 1,073 | 1,073 | CC BY |
+| Computer Networks: A Systems Approach v6.1 | 489 | 489 | CC BY 4.0 |
+| RP2040 Datasheet | 615 | 91 | CC BY-ND 4.0 |
+
+All free to use. The two CC BY works allow modification; the datasheet does not, hence the
+page-range approach. PDFs are git-ignored; the manifest and bibliography are committed, so
+the repo still records exactly what the index was built from.
+
+## 6. Against the plan
+
+| Date | Task | Status |
+| --- | --- | --- |
+| 7 Dec | repo, venv, README, first PDFs, first push | done |
+| 8 Dec | loader: pages with text and page numbers | done |
+| 9 Dec | chunking keeping page numbers; collect the PDFs | done |
+| 10 Dec | text embedder, index cached to disk | next |
+| 11 Dec | search top chunks; 5 draft questions | not started |
+
+Ahead of schedule by two days, with the corpus already complete rather than "collect by
+9 Dec". Do not spend that time on extra features: use it to get the embedder and search
+solid before 12 Dec.
+
+## 7. Known limits (say these before an examiner finds them)
+
+- No embeddings yet, so retrieval quality is unmeasured. Phase 1 scores come on 19 Dec.
+- Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
+  split table pages at register headings instead of by size.
+- Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
+  retriever in January. Two or three figure questions are held back for exactly that.
+- Headers that vary slightly in wording per page can survive the filter. It is a heuristic,
+  not OCR-grade layout analysis.
+
+## 8. Likely viva questions
+
+**Why not just send the whole PDF to the model?**
+Context limits, cost, and no page-level grounding. Retrieval also lets a 4B local model
+answer from three pages instead of 600.
+
+**Why keep the page number on every chunk?**
+So a citation is a fact, not a guess made after generation. It also makes the Phase 1 vs
+Phase 2 per-tag comparison possible, because failures can be attributed to pages.
+
+**Why chunk at 800 characters?**
+It fits the embedder's context with room for the question, keeps one idea per chunk, and
+stays small enough that the top-5 results can be pasted into the answer prompt.
+
+**Why two retrievers?**
+Text retrieval cannot see a pinout diagram. The page model embeds an image of the page, so
+"which pin is GPIO4" can be answered from the drawing. Text stays primary because it is
+cheap and precise; images are added for tables and figures.
+
+**How do you know retrieval improved?**
+25–30 questions with a known page and a tag (`text`, `table`, `figure`, `not-in-docs`),
+five never used for tuning, scored before and after each change, per tag.
+
+**What happens when the answer is not in the documents?**
+The prompt requires "not in the documents", and the `not-in-docs` tag measures how often
+that actually happens instead of the model inventing an answer.
+
+**Is this just a wrapper around a model?**
+No: document parsing, page-anchored chunking, margin removal, table handling, hashed
+indexing, and a two-retriever design are all project code. The model only writes the final
+sentence from text we chose.
+
+**Why a GPU-less laptop is enough?**
+Embedding 800-character chunks and searching 6,000 vectors is cheap. Only the page-image
+retriever is heavy, and that indexing can run once on a free Colab/Kaggle GPU.
+
+## 9. How it was built
+
+Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over Ollama's
+HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
+agent acting as pair programmer; every file was run locally against the real PDFs, and the
+numbers in this document come from those runs, not from estimates.

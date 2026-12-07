@@ -40,11 +40,17 @@ Code folders (`src/`, `app/`) get created with the tasks that need them, not bef
 
 ## Corpus
 
-Open textbooks and a datasheet, all free to use. The committed [docs/pdf-list.md](docs/pdf-list.md)
-holds the table (title, file, pages, licence, role), the attribution strings for the report,
-and the measured page counts. PDFs themselves are git-ignored.
+Eight free documents: OSTEP chapters 4, 5, 18 and 26, Lessons In Electric Circuits
+volumes I and IV, Computer Networks: A Systems Approach v6.1, and the RP2040 datasheet
+(91 of its 615 pages). 1,712 indexed pages, 5,997 chunks.
 
-Added so far: OSTEP ch. 4 (13 pages) and the RP2040 datasheet (615 pages). Six more planned.
+`data/sources.json` is the manifest that decides what gets indexed, including optional
+page ranges; `docs/pdf-list.md` is the bibliography (title, source, licence, page count).
+
+```bash
+python -m src.corpus --list     # what would be indexed, with chunk counts
+python -m src.corpus --build    # write index/chunks/<hash>.jsonl
+```
 
 ### Note on the OneDrive-synced desktop
 

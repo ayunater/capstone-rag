@@ -180,12 +180,36 @@ def split_page(text: str, *, max_chars: int = 800, overlap: int = 120) -> list[s
     return chunks
 
 
+def parse_pages(spec: str, total: int) -> list[int]:
+    """'9-120,583-600' -> page numbers; empty spec means every page."""
+    if not spec.strip():
+        return list(range(1, total + 1))
+    wanted: list[int] = []
+    for part in spec.split(","):
+        first, _, last = part.strip().partition("-")
+        if not first:
+            continue
+        try:
+            start = int(first)
+            end = int(last) if last else start
+        except ValueError as exc:
+            raise ValueError(f"bad page range {part!r}") from exc
+        wanted.extend(range(max(1, start), min(total, end) + 1))
+    return sorted(set(wanted))
+
+
 def chunk_document(
-    document: Document, *, max_chars: int = 800, overlap: int = 120
+    document: Document,
+    *,
+    pages: list | None = None,
+    max_chars: int = 800,
+    overlap: int = 120,
+    furniture: set[str] | None = None,
 ) -> list[Chunk]:
-    furniture = furniture_lines(document.pages)
+    if furniture is None:
+        furniture = furniture_lines(document.pages)
     chunks: list[Chunk] = []
-    for page in document.pages:
+    for page in pages if pages is not None else document.pages:
         text = drop_furniture(page.text, furniture)
         if not text:
             continue
@@ -223,7 +247,7 @@ def index_path(document: Document, root: str | Path = "index/chunks") -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Chunk a PDF while keeping page numbers.")
     parser.add_argument("pdf", type=Path)
-    parser.add_argument("--pages", default="", help="only chunk these pages, e.g. 201 or 1-3")
+    parser.add_argument("--pages", default="", help="only these pages: 201, 1-3 or 9-120,583-600")
     parser.add_argument("--chars", type=int, default=300, help="show this many chars per chunk")
     parser.add_argument("--max-chars", type=int, default=800)
     parser.add_argument("--overlap", type=int, default=120)
@@ -233,33 +257,16 @@ def main(argv: list[str] | None = None) -> int:
     document = load_pdf(args.pdf)
     furniture = furniture_lines(document.pages)
 
-    if args.pages:
-        first, _, last = args.pages.partition("-")
-        wanted = range(int(first), int(last or first) + 1)
-        pages = [p for p in document.pages if p.number in wanted]
-    else:
-        pages = document.pages
-
-    chunks: list[Chunk] = []
-    for page in pages:
-        text = drop_furniture(page.text, furniture)
-        if not text:
-            continue
-        for ordinal, piece in enumerate(
-            split_page(text, max_chars=args.max_chars, overlap=args.overlap), start=1
-        ):
-            chunks.append(
-                Chunk(
-                    chunk_id=f"{document.doc_id}:{page.number}:{ordinal}",
-                    pdf_sha256=document.sha256,
-                    doc_id=document.doc_id,
-                    page=page.number,
-                    ordinal=ordinal,
-                    text=piece,
-                )
-            )
-
-    sizes = [c.chars for c in chunks] or [0]
+    wanted = set(parse_pages(args.pages, document.page_count))
+    pages = [page for page in document.pages if page.number in wanted]
+    chunks = chunk_document(
+        document,
+        pages=pages,
+        max_chars=args.max_chars,
+        overlap=args.overlap,
+        furniture=furniture,
+    )
+    sizes = [chunk.chars for chunk in chunks] or [0]
     print(
         f"{document.doc_id}: {len(pages)} pages -> {len(chunks)} chunks | "
         f"avg {sum(sizes) // len(sizes)}c | min {min(sizes)}c | max {max(sizes)}c | "
