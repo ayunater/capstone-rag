@@ -65,12 +65,11 @@ and never recomputed downstream.
 python -m src.loader data/pdfs/dcn_question_bank.pdf --pages 1-2 --chars 400
 ```
 
-Verified:
+Verified on throwaway files, which are **not** the project corpus:
 
-- `dcn_question_bank.pdf` — 17 pages, 23,928 chars, every page has a text layer
-- `eic_microproject.pdf` — 40 pages, 54,265 chars, numbering 1..40 matches the viewer
-- a scanned chapter (`Chapter 3 - Strings.pdf`) correctly reports 3 of 4 pages empty
-  instead of silently returning nothing
+- a 17-page question bank — every page has a text layer, numbering 1..17
+- a 40-page report — 54,265 chars, numbering 1..40 matches the viewer
+- a scanned chapter — correctly reports 3 of 4 pages empty instead of returning nothing
 
 Known limits: box-drawn tables come out ragged (`│ │ │ ●`), and scanned pages need the
 page-image retriever (January), not OCR, for this project.
@@ -78,4 +77,4 @@ page-image retriever (January), not OCR, for this project.
 ## Next
 
 Day 3 (9 Dec): chunk text while keeping `doc_id` + page number on every chunk; check a
-table-heavy page from `dcn_question_bank.pdf` looks sensible after chunking.
+table-heavy page looks sensible after chunking.
