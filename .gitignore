@@ -32,3 +32,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Personal / submission material that must not be public
+docs/diary.md
+docs/report/
+docs/synopsis.md
