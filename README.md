@@ -1,0 +1,52 @@
+# Capstone: Multimodal RAG Assistant (PDF only)
+
+Ask a question, get an answer grounded in your own PDFs, with the cited page shown next to it.
+Text retrieval first, page-image retrieval (ColSmol) added later as a second retriever.
+
+## Stack
+
+| Piece | Choice |
+| --- | --- |
+| PDF parsing | PyMuPDF 2.2 (includes layout/table helpers via `pymupdf_layout`) |
+| Settings | `python-dotenv` (`.env`, never committed) |
+| Answer model | Any OpenAI-compatible endpoint, set per user in Settings, not in code |
+| UI | To be chosen on 26 Dec |
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+`requirements.txt` lists the direct dependencies with pins.
+`requirements.lock.txt` is the exact resolved set (`pip freeze`), use it if you need a byte-identical environment.
+
+Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` wheels.
+
+## Layout
+
+```
+capstone-rag/
+  data/pdfs/         local PDFs (git-ignored, .gitkeep only)
+  index/             saved indexes and page images (git-ignored)
+  docs/pdf-list.md   the 5 to 10 documents and why they were chosen
+  requirements.txt
+  requirements.lock.txt
+```
+
+Code folders (`src/`, `app/`) get created with the tasks that need them, not before.
+
+## Day 1 - done
+
+- [x] Git repo on `main`
+- [x] `.gitignore` (venv, secrets, PDFs, generated indexes)
+- [x] Virtual environment + pinned requirements
+- [x] README
+- [x] PDF list started
+- [ ] First commit pushed to a remote
+
+## Next
+
+Day 2 (8 Dec): load a PDF page by page with PyMuPDF, keep the page number with the text.

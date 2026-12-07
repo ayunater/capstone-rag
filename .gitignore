@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environment
+.venv/
+venv/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Source documents: large binaries, keep them out of git
+data/pdfs/*
+!data/pdfs/.gitkeep
+
+# Generated artifacts (index, embeddings, page images)
+index/
+*.faiss
+*.npy
+*.npz
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

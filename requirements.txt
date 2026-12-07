@@ -1,0 +1,4 @@
+# Core PDF parsing (PyMuPDF + layout/table helpers)
+PyMuPDF==2.2
+# Settings from .env instead of hard-coded values
+python-dotenv==1.2.4
