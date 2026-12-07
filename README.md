@@ -38,6 +38,14 @@ capstone-rag/
 
 Code folders (`src/`, `app/`) get created with the tasks that need them, not before.
 
+## Corpus
+
+Open textbooks and a datasheet, all free to use. The committed [docs/pdf-list.md](docs/pdf-list.md)
+holds the table (title, file, pages, licence, role), the attribution strings for the report,
+and the measured page counts. PDFs themselves are git-ignored.
+
+Added so far: OSTEP ch. 4 (13 pages) and the RP2040 datasheet (615 pages). Six more planned.
+
 ### Note on the OneDrive-synced desktop
 
 This project lives on the desktop, which Windows redirects to `C:\Users\Ayush\OneDrive\Desktop`.
@@ -65,11 +73,11 @@ and never recomputed downstream.
 python -m src.loader data/pdfs/dcn_question_bank.pdf --pages 1-2 --chars 400
 ```
 
-Verified on throwaway files, which are **not** the project corpus:
+Verified on the first two corpus files:
 
-- a 17-page question bank — every page has a text layer, numbering 1..17
-- a 40-page report — 54,265 chars, numbering 1..40 matches the viewer
-- a scanned chapter — correctly reports 3 of 4 pages empty instead of returning nothing
+- `ostep-cpu-intro.pdf` — 13 pages, 29,484 chars, no empty pages
+- `rp2040-datasheet.pdf` — 615 pages, 1,938,952 chars, no empty pages
+- a scanned chapter (throwaway test) — correctly reports 3 of 4 pages empty instead of returning nothing
 
 Known limits: box-drawn tables come out ragged (`│ │ │ ●`), and scanned pages need the
 page-image retriever (January), not OCR, for this project.
