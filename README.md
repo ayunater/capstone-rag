@@ -55,6 +55,27 @@ interpreter. If imports suddenly fail with missing modules, right-click the proj
 - [x] PDF list started
 - [ ] First commit pushed to a remote
 
+## Day 2 - done
+
+`src/loader.py` turns a PDF into `Document` → `Page` objects. Every page carries
+`number` (1-based), `text`, size, and image count, so the page number is captured once
+and never recomputed downstream.
+
+```bash
+python -m src.loader data/pdfs/dcn_question_bank.pdf --pages 1-2 --chars 400
+```
+
+Verified:
+
+- `dcn_question_bank.pdf` — 17 pages, 23,928 chars, every page has a text layer
+- `eic_microproject.pdf` — 40 pages, 54,265 chars, numbering 1..40 matches the viewer
+- a scanned chapter (`Chapter 3 - Strings.pdf`) correctly reports 3 of 4 pages empty
+  instead of silently returning nothing
+
+Known limits: box-drawn tables come out ragged (`│ │ │ ●`), and scanned pages need the
+page-image retriever (January), not OCR, for this project.
+
 ## Next
 
-Day 2 (8 Dec): load a PDF page by page with PyMuPDF, keep the page number with the text.
+Day 3 (9 Dec): chunk text while keeping `doc_id` + page number on every chunk; check a
+table-heavy page from `dcn_question_bank.pdf` looks sensible after chunking.
