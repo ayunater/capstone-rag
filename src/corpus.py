@@ -55,6 +55,11 @@ def build_source(source: Source, root: str | Path = DATA_DIR):
     return document, chunk_document(document, pages=pages)
 
 
+def empty_text_pages(pages: list) -> list[int]:
+    """Page numbers with no extractable text: the scope boundary, made visible."""
+    return [page.number for page in pages if not page.text.strip()]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect or build the chunk files for the corpus.")
     parser.add_argument("--list", action="store_true", help="show what would be indexed")
@@ -67,14 +72,25 @@ def main(argv: list[str] | None = None) -> int:
 
     total_pages = total_chunks = 0
     for source in load_sources():
-        document, chunks = build_source(source)
+        document, chunks = build_source(source, root=DATA_DIR)
         pages = select_pages(document, source.pages)
         total_pages += len(pages)
         total_chunks += len(chunks)
         label = source.pages or "all"
         print(f"{source.file:26} {len(pages):>4}p of {document.page_count:<4} "
               f"({label:>15}) -> {len(chunks):>5} chunks  {source.licence}")
+
+        empty = empty_text_pages(pages)
+        if empty:
+            shown = ", ".join(str(number) for number in empty[:8])
+            more = "" if len(empty) <= 8 else f" and {len(empty) - 8} more"
+            print(f"{'':26} ! {len(empty)} of {len(pages)} selected pages have no text "
+                  f"layer: {shown}{more}")
+
         if args.build:
+            if not chunks:
+                print(f"{'':26} ! no text to index; skipped writing (text-layer PDFs only)")
+                continue
             path = write_jsonl(chunks, index_path(document))
             print(f"{'':26} wrote {path}")
 

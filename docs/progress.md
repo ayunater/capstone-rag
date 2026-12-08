@@ -33,14 +33,14 @@ layer on top, added at the end of December.
 | --- | --- | --- |
 | `src/loader.py` | 200 | PDF → `Document` with `Page` objects, each carrying its 1-based page number |
 | `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
-| `src/corpus.py` | 88 | reads the corpus manifest, builds all chunk files |
+| `src/corpus.py` | 105 | reads the corpus manifest, warns on pages with no text, builds all chunk files |
 | `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
 | `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/embed.py` | 365 | chunks → 768-d vectors through Ollama, cached by chunk hash and model |
 | `src/ollama.py` | 88 | one HTTP client for embedding and chat; maps transport drops to a retryable error |
 | `src/search.py` | 172 | question → top-k cosine hits with document and page |
 | `src/answer.py` | 195 | retrieved chunks → numbered prompt → answer with cited pages; `--detailed` widens the budget |
-| `tests/` | 10 files | 57 unittest checks for loader, chunker, paths, settings, vector cache, search and answer |
+| `tests/` | 11 files | 60 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, search and answer |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
@@ -129,7 +129,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 57 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 60 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -223,8 +223,9 @@ block.
 - Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
   retriever in January. Two or three figure questions are held back for exactly that.
 - Scope is text-layer PDFs. A scanned PDF is detected (`has_text_layer`, `empty_pages`) and
-  reported, but yields no text chunks; OCR is deliberately out of scope. Page-image retrieval
-  can locate a scanned page, but it cannot produce a quoted text answer from it.
+  reported, but yields no text chunks; OCR is deliberately out of scope. The corpus build
+  names the empty pages and skips a document with zero chunks. Page-image retrieval can
+  locate a scanned page, but it cannot produce a quoted text answer from it.
 - Headers that vary slightly in wording per page can survive the filter. It is a heuristic,
   not OCR-grade layout analysis.
 - The macOS and Linux path branches are written and unit-tested by faking `sys.platform`,
@@ -294,7 +295,7 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-57 automated checks run in under a second: `python -m unittest discover -s tests`. They
+60 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
 cosine, citations mapped back to pages, and both answer profiles.
@@ -315,5 +316,5 @@ Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over O
 HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search and answer prompt are covered by 57 automated tests
+paths, settings, vector cache, search and answer prompt are covered by 60 automated tests
 (standard-library `unittest`).

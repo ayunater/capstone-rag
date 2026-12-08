@@ -5,7 +5,8 @@ Text retrieval first, page-image retrieval (ColSmol) added later as a second ret
 
 **Scope:** PDFs with a text layer. A scanned or image-only PDF is detected and reported, but
 it contributes no searchable text; OCR is out of scope. The page-image retriever finds pages,
-it does not read them.
+it does not read them. `python -m src.corpus --build` names pages with no text and skips
+writing a chunk file when a document has none.
 
 ## Stack
 
@@ -169,7 +170,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-57 tests, about 0.6 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+60 tests, about 0.8 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -180,6 +181,7 @@ python -m unittest discover -s tests -v
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query |
 | `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-source truncation, detailed-mode budgets and explicit `-k` |
+| `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 
 ## What is verified (and what is not)
 
