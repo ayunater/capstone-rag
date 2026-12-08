@@ -222,6 +222,9 @@ block.
   split table pages at register headings instead of by size.
 - Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
   retriever in January. Two or three figure questions are held back for exactly that.
+- Scope is text-layer PDFs. A scanned PDF is detected (`has_text_layer`, `empty_pages`) and
+  reported, but yields no text chunks; OCR is deliberately out of scope. Page-image retrieval
+  can locate a scanned page, but it cannot produce a quoted text answer from it.
 - Headers that vary slightly in wording per page can survive the filter. It is a heuristic,
   not OCR-grade layout analysis.
 - The macOS and Linux path branches are written and unit-tested by faking `sys.platform`,

@@ -3,6 +3,10 @@
 Ask a question, get an answer grounded in your own PDFs, with the cited page shown next to it.
 Text retrieval first, page-image retrieval (ColSmol) added later as a second retriever.
 
+**Scope:** PDFs with a text layer. A scanned or image-only PDF is detected and reported, but
+it contributes no searchable text; OCR is out of scope. The page-image retriever finds pages,
+it does not read them.
+
 ## Stack
 
 | Piece | Choice |
@@ -96,8 +100,9 @@ Verified on the first two corpus files:
 
 Those checks are now automated in `tests/test_loader.py` (see Tests below).
 
-Known limits: box-drawn tables come out ragged (`│ │ │ ●`), and scanned pages need the
-page-image retriever (January), not OCR, for this project.
+Known limits: box-drawn tables come out ragged (`│ │ │ ●`). Scanned PDFs are out of scope:
+the loader reports pages with no text layer, and the page-image retriever can find such a page
+but cannot quote it without OCR.
 
 ## Day 3 - done
 
