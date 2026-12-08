@@ -13,14 +13,14 @@ Everything below is implemented, run on real files, and committed.
 
 ```
 PDF ──► pages ──► chunks ──► vectors ──► search ──► answer
-        done      done       next        next       next
+        done      done       done        next       next
 ```
 
 | Stage | What it does | Status |
 | --- | --- | --- |
 | Load | PyMuPDF reads each page, keeps page number, size, image count | done |
 | Chunk | cuts text into 800-char pieces that never cross a page | done |
-| Embed | `nomic-embed-text` via Ollama, 768-dim, cached on disk | next |
+| Embed | `nomic-embed-text` via Ollama, 768-dim, cached on disk | done |
 | Retrieve | top-k by cosine similarity, returns chunks with pages | next |
 | Answer | vision model writes the reply from retrieved text, cites pages | next |
 
@@ -36,14 +36,15 @@ layer on top, added at the end of December.
 | `src/corpus.py` | 88 | reads the corpus manifest, builds all chunk files |
 | `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
 | `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
-| `tests/` | 6 files | 28 unittest checks for loader, chunker, paths and settings |
+| `src/embed.py` | 401 | chunks → 768-d vectors through Ollama, cached by chunk hash and model |
+| `tests/` | 8 files | 39 unittest checks for loader, chunker, paths, settings and the vector cache |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,997 chunks**,
-5.5 MB of chunk JSON.
+5.5 MB of chunk JSON, and **5,997 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Six decisions, and the reason for each
+## 3. Seven decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -85,6 +86,13 @@ git-ignored `.env`), atomic saves, and a corrupt file renamed to `.bad` instead 
 The index is the opposite case — it has
 to travel to the demo laptop — so it stays inside the project folder.
 
+**g. Vector files carry their own provenance.**
+`index/vectors/<sha>.npz` stores the chunk ids, model name, chunk-file hash and build time
+next to the matrix. That turns "cached" into a decision rather than a guess: same chunk
+bytes and same model means load; either changes means rebuild. Writes go through a
+temporary file, so a crash mid-build cannot leave a half-written matrix that later looks
+valid.
+
 ## 4. What was carried over from Readora
 
 Readora is a previous Java/PDFBox desktop app by the same author. It is a different product,
@@ -94,7 +102,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 28 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 39 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -119,6 +127,12 @@ copying its structure would add folders without adding function.
    missed them. Replaced with edge-line detection at a 5% threshold, which catches all four.
 5. **Figure caption labels nearly got deleted** by the furniture filter, because
    "Figure 12." is a short repeated edge line. Added an exception for `Figure N.` / `Table N.`.
+6. **Ollama's GPU runner dropped one batch mid-build.** Its Vulkan backend logged
+   `device lost` and closed the connection; the request returned HTTP 400 after 15 s, and
+   that document wrote nothing (writes are atomic). The rerun used the five finished files
+   and built the remaining three. The client now retries a transport failure three times,
+   then splits a batch the server rejects; batch size was halved to 32 to shorten each GPU
+   burst.
 
 ## 6. Corpus and licensing
 
@@ -140,16 +154,22 @@ the repo still records exactly what the index was built from.
 | 7 Dec | repo, venv, README, first PDFs, first push | done |
 | 8 Dec | loader verification: automated tests; settings and paths modules | done |
 | 9 Dec | chunking keeping page numbers; collect the PDFs | done |
-| 10 Dec | text embedder, index cached to disk | next |
+| 10 Dec | text embedder, index cached to disk | done (8 Dec) |
 | 11 Dec | search top chunks; 5 draft questions | not started |
 
-Ahead of schedule by two days, with the corpus already complete rather than "collect by
-9 Dec". Do not spend that time on extra features: use it to get the embedder and search
-solid before 12 Dec.
+Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, and the embedder on
+8 Dec rather than 10 Dec. Spend the gap on search and evaluation, not extra features.
 
 ## 8. Known limits (say these before an examiner finds them)
 
-- No embeddings yet, so retrieval quality is unmeasured. Phase 1 scores come on 19 Dec.
+- Retrieval quality is not yet measured: Phase 1 scores come on 19 Dec. The sanity check
+  (a process/program question returns OSTEP pages 10, 1 and 5) shows the vectors are
+  meaningful, not that retrieval is good.
+- Embedding was built with Ollama on the Vulkan GPU. A CPU-only machine should work through
+  the same HTTP API but has not been timed here; retries cover transport drops, not a GPU
+  driver that keeps crashing.
+- The vector cache is tied to `nomic-embed-text`. Changing the embedding model rebuilds all
+  5,997 vectors, about three minutes on this machine.
 - Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
   split table pages at register headings instead of by size.
 - Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
@@ -203,9 +223,19 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-28 automated checks run in under a second: `python -m unittest discover -s tests`. They
+39 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole.
+
+**Why cache vectors on disk instead of embedding at startup?**
+Embedding 5,997 chunks takes minutes; the corpus does not change between questions. The
+cache key is the chunk file's hash plus the model name, so the vectors are reused only
+while they are still correct.
+
+**What happens if the embedding server dies halfway?**
+Each batch is retried, then split; finished files are already on disk and every file is
+written atomically, so a rerun resumes instead of starting over. That is not theoretical:
+it happened on the first full build when Ollama's GPU runner dropped.
 
 ## 10. How it was built
 
@@ -213,4 +243,5 @@ Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over O
 HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths and settings modules are covered by 28 automated tests (standard-library `unittest`).
+paths, settings and vector cache are covered by 39 automated tests (standard-library
+`unittest`).

@@ -8,6 +8,8 @@ Text retrieval first, page-image retrieval (ColSmol) added later as a second ret
 | Piece | Choice |
 | --- | --- |
 | PDF parsing | PyMuPDF 2.2 (includes layout/table helpers via `pymupdf_layout`) |
+| Embeddings | `nomic-embed-text` through Ollama's HTTP API, 768 dimensions |
+| Vectors | NumPy arrays in `index/vectors/*.npz` |
 | Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
 | Answer model | Any OpenAI-compatible endpoint, set per user in Settings, not in code |
 | UI | To be chosen on 26 Dec |
@@ -161,7 +163,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-28 tests, about 0.2 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+39 tests, about 0.3 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -169,6 +171,7 @@ python -m unittest discover -s tests -v
 | `tests/test_chunker.py` | no chunk mixes pages, a short page stays its own chunk, chunk ids, header/footer removal, stub folding, table page intact, page-range parsing, hash-named index path |
 | `tests/test_paths.py` | home override, Windows and Linux defaults, project-relative index |
 | `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
+| `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split |
 
 ## What is verified (and what is not)
 
@@ -177,12 +180,38 @@ python -m unittest discover -s tests -v
 | Loader | 8 corpus PDFs and generated test PDFs; Windows 11, Python 3.14 | real password-protected PDFs; files above 1 GB |
 | Chunker | 5,997 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
+| Embeddings | 5,997 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
 | Search, answers, UI | — | not built yet |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
+## Day 4 - done (8 Dec, planned 10 Dec)
+
+`src/embed.py` turns chunk files into vectors through Ollama's `/api/embed` and caches them.
+
+```bash
+python -m src.embed --build
+```
+
+Measured on this machine (Windows 11, Ollama on Vulkan GPU, `nomic-embed-text`, batch 32):
+
+| Metric | Value |
+| --- | --- |
+| Vectors | 5,997, one per chunk |
+| Dimensions | 768 |
+| Vector files | 8 `.npz`, 18.9 MB |
+| Build time | about 2.7 minutes for the full corpus (103 s for the last 3,675 chunks) |
+| Second run | 0 built, 8 cached, 0.0 s |
+
+Rules that make the cache trustworthy:
+
+- `index/vectors/<sha[:12]>.npz` holds `vectors` (float32, N x 768), `chunk_ids`, `model`, `chunks_sha256` and `built_at`. `chunk_ids` join back to the JSONL; the chunk-file hash and model name decide "cached" versus "rebuild".
+- Change the chunker and the chunk file's hash changes, so the vectors rebuild. Change `embed_model` and they rebuild too. Vectors from two different models are never mixed.
+- Writes are atomic (`.tmp.npz`, then replace), so an interrupted build leaves the previous index intact.
+- A batch is retried up to three times on a transport error, then split in half if the server rejects its size. That exists because the first full build lost Ollama's Vulkan runner mid-request (`device lost`): one batch failed, that file was not written, and the rerun resumed from the five cached files.
+
+Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,997 vectors puts OSTEP page 10 first (0.785) and page 1 second - the pages that define the process abstraction.
+
 ## Next
 
-Day 4 (10 Dec): embed chunks with `nomic-embed-text` through Ollama, store vectors next
-to the chunk records, and prove a second run loads them without recomputing. Settings and
-paths are ready, so the only prerequisite is `ollama pull nomic-embed-text`.
+Day 5 (11 Dec): top-k cosine search that returns chunks with their page numbers, then five draft questions; 3 of 5 must return the right page.

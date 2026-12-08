@@ -1,4 +1,6 @@
 # Core PDF parsing (PyMuPDF + layout/table helpers)
 PyMuPDF==2.2
+# Vectors and cosine search: 6,000 x 768 floats, pure Python would be seconds per query
+numpy==2.5.5
 # Optional .env support: local overrides, read from the project root, never committed
 python-dotenv==1.2.4

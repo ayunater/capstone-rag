@@ -69,6 +69,11 @@ def chunks_dir() -> Path:
     return index_dir() / "chunks"
 
 
+def vectors_dir() -> Path:
+    """Saved embedding files, one ``.npz`` per chunk file."""
+    return index_dir() / "vectors"
+
+
 def pages_dir() -> Path:
     """Rendered page images (January: the page-image retriever and the UI)."""
     return index_dir() / "pages"
