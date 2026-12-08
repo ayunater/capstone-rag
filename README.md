@@ -164,7 +164,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-53 tests, about 0.5 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+57 tests, about 0.6 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -174,7 +174,7 @@ python -m unittest discover -s tests -v
 | `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query |
-| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-source truncation |
+| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-source truncation, detailed-mode budgets and explicit `-k` |
 
 ## What is verified (and what is not)
 
@@ -185,7 +185,7 @@ python -m unittest discover -s tests -v
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
 | Embeddings | 5,997 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
 | Search | 5 recorded questions, top-1 hit on the expected page; ranking over 5,997 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
-| Answers | 3 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused | hallucination rate; long answers; other models; page numbers the model writes in prose |
+| Answers | 4 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode | hallucination rate; long answers; other models; page numbers the model writes in prose |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -265,8 +265,21 @@ Measured on the installed 4B model:
 
 Two prompt details are deliberate. Thinking is disabled (`think: false`): with it on, a
 one-word reply took 18.6 s; with it off, 0.6 s warm. And each source is capped at 1,500
-characters, because a table chunk can be 3,200 characters and five of them would eat the
-4k context before the question is asked.
+characters in an 8k context, because a table chunk can be 3,200 characters and five of them
+would crowd out the question.
+
+`--detailed` is the opt-in profile, so a long answer does not require writing "answer
+thoroughly" into the question:
+
+```bash
+python -m src.answer --detailed "How does fork return different values in parent and child?"
+```
+
+It retrieves six sources, allows 3,000 characters per source, uses a 16k context and adds one
+instruction to answer thoroughly with examples. The grounding rules and refusal sentence are
+unchanged, and an explicit `-k` still wins. Measured on the fork question: normal mode gave
+three sentences from p3; detailed mode gave the numbered parent/child explanation, quoted the
+actual `p1.c` code from p2, and cited `[5]` alongside `[2]`.
 
 One limit to state plainly: the **source list is built from retrieval**, not parsed out of the
 model's prose, so the pages shown are real. The model is told not to write page numbers in

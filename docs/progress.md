@@ -39,8 +39,8 @@ layer on top, added at the end of December.
 | `src/embed.py` | 365 | chunks → 768-d vectors through Ollama, cached by chunk hash and model |
 | `src/ollama.py` | 88 | one HTTP client for embedding and chat; maps transport drops to a retryable error |
 | `src/search.py` | 172 | question → top-k cosine hits with document and page |
-| `src/answer.py` | 150 | retrieved chunks → numbered prompt → answer with cited pages |
-| `tests/` | 10 files | 53 unittest checks for loader, chunker, paths, settings, vector cache, search and answer |
+| `src/answer.py` | 195 | retrieved chunks → numbered prompt → answer with cited pages; `--detailed` widens the budget |
+| `tests/` | 10 files | 57 unittest checks for loader, chunker, paths, settings, vector cache, search and answer |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
@@ -129,7 +129,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 53 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 57 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -210,8 +210,9 @@ block.
   with citations, one refused. There is no hallucination rate yet, and a 4B model can
   misread a source or write a wrong page number in prose; the citation list itself comes
   from retrieval, not from the generated text.
-- Answers use five sources in a 4k context, each capped at 1,500 characters. A question that
-  needs a long comparison across documents may lose the part that did not fit.
+- Answers use five sources in an 8k context, each capped at 1,500 characters by default;
+  `--detailed` raises that to six sources, 3,000 characters and 16k on request. A question
+  that needs a long comparison across documents may still lose the part that did not fit.
 - Embedding was built with Ollama on the Vulkan GPU. A CPU-only machine should work through
   the same HTTP API but has not been timed here; retries cover transport drops, not a GPU
   driver that keeps crashing.
@@ -290,10 +291,10 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-53 automated checks run in under a second: `python -m unittest discover -s tests`. They
+57 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
-cosine, citations mapped back to pages.
+cosine, citations mapped back to pages, and both answer profiles.
 
 **Why cache vectors on disk instead of embedding at startup?**
 Embedding 5,997 chunks takes minutes; the corpus does not change between questions. The
@@ -311,5 +312,5 @@ Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over O
 HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search and answer prompt are covered by 53 automated tests
+paths, settings, vector cache, search and answer prompt are covered by 57 automated tests
 (standard-library `unittest`).

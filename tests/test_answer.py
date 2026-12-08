@@ -90,6 +90,41 @@ class AnswerTest(unittest.TestCase):
         source_block = messages[1]["content"]
         self.assertLess(source_block.count("x"), 2000)
 
+    def test_normal_mode_keeps_five_sources(self) -> None:
+        with mock.patch("src.answer.search", return_value=HITS) as search:
+            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+                ask("What is a process?")
+
+        self.assertEqual(search.call_args.kwargs["k"], 5)
+
+    def test_detailed_mode_retrieves_six_sources_and_a_wider_context(self) -> None:
+        with mock.patch("src.answer.search", return_value=HITS) as search:
+            with mock.patch("src.answer.ollama.chat", return_value="x [1]") as chat:
+                ask("What is a process?", detailed=True)
+
+        self.assertEqual(search.call_args.kwargs["k"], 6)
+        self.assertEqual(chat.call_args.kwargs["options"]["num_ctx"], 16384)
+
+    def test_detailed_mode_asks_for_depth_and_allows_longer_excerpts(self) -> None:
+        long_hit = SearchHit(
+            chunk_id="doc:1:1",
+            doc_id="doc",
+            page=1,
+            text="y" * 6000,
+            score=0.5,
+        )
+        messages = build_messages("q", [long_hit], detailed=True)
+
+        self.assertIn("Answer thoroughly", messages[0]["content"])
+        self.assertEqual(messages[1]["content"].count("y"), 3000)
+
+    def test_an_explicit_k_wins_over_the_detailed_default(self) -> None:
+        with mock.patch("src.answer.search", return_value=HITS) as search:
+            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+                ask("q", k=3, detailed=True)
+
+        self.assertEqual(search.call_args.kwargs["k"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
