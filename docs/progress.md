@@ -13,7 +13,7 @@ Everything below is implemented, run on real files, and committed.
 
 ```
 PDF ──► pages ──► chunks ──► vectors ──► search ──► answer
-        done      done       done        next       next
+        done      done       done        done       done
 ```
 
 | Stage | What it does | Status |
@@ -21,8 +21,8 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | Load | PyMuPDF reads each page, keeps page number, size, image count | done |
 | Chunk | cuts text into 800-char pieces that never cross a page | done |
 | Embed | `nomic-embed-text` via Ollama, 768-dim, cached on disk | done |
-| Retrieve | top-k by cosine similarity, returns chunks with pages | next |
-| Answer | vision model writes the reply from retrieved text, cites pages | next |
+| Retrieve | top-k by cosine similarity, returns chunks with pages | done |
+| Answer | 4B model writes the reply from retrieved text, cites pages | done |
 
 The backend is plain functions (`ask(question)` returns answer + sources); the UI is a thin
 layer on top, added at the end of December.
@@ -36,15 +36,18 @@ layer on top, added at the end of December.
 | `src/corpus.py` | 88 | reads the corpus manifest, builds all chunk files |
 | `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
 | `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
-| `src/embed.py` | 401 | chunks → 768-d vectors through Ollama, cached by chunk hash and model |
-| `tests/` | 8 files | 39 unittest checks for loader, chunker, paths, settings and the vector cache |
+| `src/embed.py` | 365 | chunks → 768-d vectors through Ollama, cached by chunk hash and model |
+| `src/ollama.py` | 88 | one HTTP client for embedding and chat; maps transport drops to a retryable error |
+| `src/search.py` | 172 | question → top-k cosine hits with document and page |
+| `src/answer.py` | 150 | retrieved chunks → numbered prompt → answer with cited pages |
+| `tests/` | 10 files | 53 unittest checks for loader, chunker, paths, settings, vector cache, search and answer |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,997 chunks**,
 5.5 MB of chunk JSON, and **5,997 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Seven decisions, and the reason for each
+## 3. Ten decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -93,6 +96,30 @@ bytes and same model means load; either changes means rebuild. Writes go through
 temporary file, so a crash mid-build cannot leave a half-written matrix that later looks
 valid.
 
+**h. Search is a matrix multiply, not a vector database.**
+5,997 vectors of 768 float32 values is 18.9 MB: one array. A top-5 query is one
+`matrix @ query` plus an `argpartition`, a few milliseconds. Chroma or FAISS would add an
+install, a service and a failure mode without making this faster; they become reasonable if
+the corpus grows by an order of magnitude. Loading the vectors takes under a second, so the
+app does not pay an embedding cost at startup.
+
+**i. The model sees numbered retrieved sources, never the corpus.**
+Each answer gets at most five chunks, each labelled with its document and page. Citations
+are markers (`[1]`), and the source list shown to the user is built from the retrieved
+records, not parsed from the model's prose, so a displayed page is always a real page. The
+prompt also forbids outside knowledge and requires an exact refusal sentence; the code
+normalises any reply containing that sentence to one string, because "the model will follow
+the prompt" is not a guarantee an evaluation can score.
+
+**j. Embeddings are built locally and only once.**
+5,997 chunks is roughly 5.5 MB of text, about 1.2 million tokens per full rebuild. Sending
+that to a hosted embedding API would be a recurring bill and would move the corpus off the
+machine; local Ollama does it in about three minutes, and the cache means it happens only
+when the chunker or the model changes. The answer model is local by default for the same
+reason: per question, only the question and five chunks (under 8,000 characters) leave the
+program, and they do not leave the machine. The `base_url` setting leaves room for a hosted
+endpoint later, as an option rather than a dependency.
+
 ## 4. What was carried over from Readora
 
 Readora is a previous Java/PDFBox desktop app by the same author. It is a different product,
@@ -102,7 +129,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 39 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 53 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -133,6 +160,15 @@ copying its structure would add folders without adding function.
    and built the remaining three. The client now retries a transport failure three times,
    then splits a batch the server rejects; batch size was halved to 32 to shorten each GPU
    burst.
+7. **The batch-split test asserted the wrong contract.** It expected every request after the
+   rejected full batch to contain one text, but the implementation halves recursively
+   (4 → 2 + 2, then 1 + 1 each). The code was doing the cheaper thing; the assertion was
+   wrong. It now pins the real contract: try the full batch, then never send more than half
+   the rejected size.
+8. **Setting the answer model broke a settings test.** The test pinned `answer_model` to the
+   empty placeholder from 7 Dec, so choosing `qwen3.5:4b` failed the suite until the expected
+   default was updated. That is the test doing its job: it records a decision, and changing
+   the decision has to be deliberate.
 
 ## 6. Corpus and licensing
 
@@ -155,16 +191,27 @@ the repo still records exactly what the index was built from.
 | 8 Dec | loader verification: automated tests; settings and paths modules | done |
 | 9 Dec | chunking keeping page numbers; collect the PDFs | done |
 | 10 Dec | text embedder, index cached to disk | done (8 Dec) |
-| 11 Dec | search top chunks; 5 draft questions | not started |
+| 11 Dec | search top chunks; 5 draft questions | done (8 Dec), 5 of 5 top-1 |
+| 12 Dec | answer with citations, refusal, tag v0.1 | done (8 Dec) |
 
-Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, and the embedder on
-8 Dec rather than 10 Dec. Spend the gap on search and evaluation, not extra features.
+Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, the embedder on
+8 Dec rather than 10 Dec, and search plus answers on 8 Dec rather than 12 Dec. The freed
+time goes to the tagged question set and evaluation, not extra features. Week 1's core
+pipeline is complete; the UI is the remaining week-1 item and belongs to the end-of-December
+block.
 
 ## 8. Known limits (say these before an examiner finds them)
 
-- Retrieval quality is not yet measured: Phase 1 scores come on 19 Dec. The sanity check
-  (a process/program question returns OSTEP pages 10, 1 and 5) shows the vectors are
-  meaningful, not that retrieval is good.
+- Retrieval has only been measured on five questions with known pages, and all five top-1
+  hits landed on the expected page. Those questions were written after reading the corpus,
+  so they are a smoke test, not a blind benchmark; the 25–30 tagged questions on 19 Dec are
+  the real measurement.
+- Answer quality is not measured either. Three questions were run end to end: two answered
+  with citations, one refused. There is no hallucination rate yet, and a 4B model can
+  misread a source or write a wrong page number in prose; the citation list itself comes
+  from retrieval, not from the generated text.
+- Answers use five sources in a 4k context, each capped at 1,500 characters. A question that
+  needs a long comparison across documents may lose the part that did not fit.
 - Embedding was built with Ollama on the Vulkan GPU. A CPU-only machine should work through
   the same HTTP API but has not been timed here; retries cover transport drops, not a GPU
   driver that keeps crashing.
@@ -186,6 +233,26 @@ Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, and the e
 **Why not just send the whole PDF to the model?**
 Context limits, cost, and no page-level grounding. Retrieval also lets a 4B local model
 answer from three pages instead of 600.
+
+**Why run the models locally instead of calling an API?**
+Embedding the corpus is 5,997 chunks, about 1.2 million tokens per rebuild. A hosted
+embedding API would charge for that every time the chunker changes and would mean sending
+the corpus out. Local Ollama does it in about three minutes, once, and caches the result.
+Per question, only the question and five retrieved chunks are sent to the answer model, and
+by default those stay on the machine too. A hosted endpoint is still possible through
+`base_url`, as an option rather than a dependency.
+
+**Why not use a vector database (Chroma, FAISS)?**
+The whole index is 5,997 × 768 floats, 18.9 MB, and one matrix multiply finds the top five in
+milliseconds. A database adds an install, a background service and a failure mode without
+making this faster; the vectors would still be built the same way. Revisit if the corpus
+grows by an order of magnitude.
+
+**How is a citation guaranteed to be a real page?**
+The page comes from the chunk record created at load time, and the source list is generated
+from the retrieved hits. The model only writes `[n]` markers, and the app maps them back to
+that numbered list. The model can still write a wrong page number in a sentence, which is
+why the UI shows the retrieval list rather than trusting the prose.
 
 **Why keep the page number on every chunk?**
 So a citation is a fact, not a guess made after generation. It also makes the Phase 1 vs
@@ -223,9 +290,10 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-39 automated checks run in under a second: `python -m unittest discover -s tests`. They
+53 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
-report claims — page numbering, no cross-page chunks, table pages kept whole.
+report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
+cosine, citations mapped back to pages.
 
 **Why cache vectors on disk instead of embedding at startup?**
 Embedding 5,997 chunks takes minutes; the corpus does not change between questions. The
@@ -243,5 +311,5 @@ Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over O
 HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings and vector cache are covered by 39 automated tests (standard-library
-`unittest`).
+paths, settings, vector cache, search and answer prompt are covered by 53 automated tests
+(standard-library `unittest`).

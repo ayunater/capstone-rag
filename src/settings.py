@@ -37,8 +37,8 @@ DEFAULTS: dict[str, Any] = {
     "provider": "ollama",
     "base_url": "http://127.0.0.1:11434",
     "embed_model": "nomic-embed-text",
-    # Empty until the answer model is chosen on 12 Dec; empty means "ask the user".
-    "answer_model": "",
+    # The 4B vision model installed locally; also used text-only for answers.
+    "answer_model": "qwen3.5:4b",
     "top_k": 5,
     # Seconds; a 4B model on CPU can take a while for the first token.
     "request_timeout": 120,

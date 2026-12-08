@@ -30,7 +30,7 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(settings.get("embed_model"), "nomic-embed-text")
         self.assertEqual(settings.get("base_url"), "http://127.0.0.1:11434")
         self.assertEqual(settings.get("top_k"), 5)
-        self.assertEqual(settings.get("answer_model"), "")  # chosen on 12 Dec
+        self.assertEqual(settings.get("answer_model"), "qwen3.5:4b")
 
     def test_save_round_trips_and_leaves_no_temp_file(self) -> None:
         settings.save({"answer_model": "qwen3-vl:4b", "top_k": 3})

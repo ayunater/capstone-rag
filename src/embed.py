@@ -32,8 +32,6 @@ import json
 import os
 import sys
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,22 +39,13 @@ from pathlib import Path
 import numpy as np
 
 from src import paths, settings
+from src.ollama import OllamaError, OllamaUnavailable, post_json
 
-
-class EmbedError(Exception):
-    """Anything that stops embedding, with a message meant for a human."""
-
-
-class EmbedUnavailable(EmbedError):
-    """The server or its runner dropped the request; retry the same batch."""
-
-
-def _looks_transient(detail: str) -> bool:
-    text = detail.lower()
-    return any(
-        marker in text
-        for marker in ("connection", "reset", "closed", "eof", "device lost", "broken pipe")
-    )
+# Embedding names these locally: callers and tests already use them, and only
+# this module cares that an unavailable server means "retry the same batch".
+EmbedError = OllamaError
+EmbedUnavailable = OllamaUnavailable
+_post_json = post_json
 
 
 @dataclass(frozen=True)
@@ -91,31 +80,6 @@ def chunks_digest(path: str | Path) -> str:
     """Identity of the chunk file's bytes: the chunker's output, not the PDF."""
     with Path(path).open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
-
-
-def _post_json(url: str, payload: dict, timeout: float) -> dict:
-    body = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace").strip()
-        message = f"{url} returned HTTP {exc.code}: {detail[:300]}"
-        if exc.code >= 500 or _looks_transient(detail):
-            raise EmbedUnavailable(message) from exc
-        raise EmbedError(message) from exc
-    except urllib.error.URLError as exc:
-        raise EmbedUnavailable(
-            f"cannot reach Ollama at {url} ({exc.reason}). Is `ollama serve` running?"
-        ) from exc
-    except json.JSONDecodeError as exc:
-        raise EmbedError(f"{url} returned something that is not JSON: {exc}") from exc
 
 
 def _request_embeddings(

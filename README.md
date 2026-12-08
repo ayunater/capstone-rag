@@ -10,8 +10,9 @@ Text retrieval first, page-image retrieval (ColSmol) added later as a second ret
 | PDF parsing | PyMuPDF 2.2 (includes layout/table helpers via `pymupdf_layout`) |
 | Embeddings | `nomic-embed-text` through Ollama's HTTP API, 768 dimensions |
 | Vectors | NumPy arrays in `index/vectors/*.npz` |
+| Search | cosine similarity over one NumPy matrix; no vector database |
 | Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
-| Answer model | Any OpenAI-compatible endpoint, set per user in Settings, not in code |
+| Answer model | `qwen3.5:4b` through the same local Ollama server; an API endpoint is a possible override, not a requirement |
 | UI | To be chosen on 26 Dec |
 
 ## Setup
@@ -35,7 +36,7 @@ capstone-rag/
     pdfs/              local PDFs (git-ignored, .gitkeep only)
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
-  src/                 loader, chunker, corpus, paths, settings
+  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, answer
   tests/               unittest suite, standard library only
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
@@ -149,7 +150,7 @@ Two writable locations, for two different reasons:
 | `provider` | `ollama` | `CAPSTONE_RAG_PROVIDER` |
 | `base_url` | `http://127.0.0.1:11434` | `CAPSTONE_RAG_BASE_URL` |
 | `embed_model` | `nomic-embed-text` | `CAPSTONE_RAG_EMBED_MODEL` |
-| `answer_model` | empty until 12 Dec | `CAPSTONE_RAG_ANSWER_MODEL` |
+| `answer_model` | `qwen3.5:4b` | `CAPSTONE_RAG_ANSWER_MODEL` |
 | `top_k` | 5 | `CAPSTONE_RAG_TOP_K` |
 | `request_timeout` | 120 s | `CAPSTONE_RAG_REQUEST_TIMEOUT` |
 
@@ -163,7 +164,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-39 tests, about 0.3 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+53 tests, about 0.5 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -172,6 +173,8 @@ python -m unittest discover -s tests -v
 | `tests/test_paths.py` | home override, Windows and Linux defaults, project-relative index |
 | `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split |
+| `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query |
+| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-source truncation |
 
 ## What is verified (and what is not)
 
@@ -181,7 +184,8 @@ python -m unittest discover -s tests -v
 | Chunker | 5,997 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
 | Embeddings | 5,997 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
-| Search, answers, UI | — | not built yet |
+| Search | 5 recorded questions, top-1 hit on the expected page; ranking over 5,997 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
+| Answers | 3 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused | hallucination rate; long answers; other models; page numbers the model writes in prose |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -212,6 +216,67 @@ Rules that make the cache trustworthy:
 
 Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,997 vectors puts OSTEP page 10 first (0.785) and page 1 second - the pages that define the process abstraction.
 
+## Day 5 - done (8 Dec, planned 11 Dec)
+
+`src/search.py` embeds one question, multiplies it against the saved matrix, and returns the
+top chunks with document and page. No vector database: 5,997 × 768 floats is 18.9 MB, and one
+`matrix @ query` takes milliseconds, so Chroma or FAISS would add an install and a service
+without making anything faster.
+
+```bash
+python -m src.search "What states can a process be in?" -k 5
+```
+
+The five draft questions. The expected page was fixed by reading that page *before* running
+the search, so this is a smoke test, not a blind evaluation:
+
+| Question | Expected page | Top hit | Cosine |
+| --- | --- | --- | --- |
+| What is the difference between a process and a program? | OSTEP ch. 4, p10 or p1 | p10 | 0.785 |
+| What states can a process be in? | ch. 4, p5–p8 | p8 | 0.760 |
+| What is the difference between time sharing and space sharing? | ch. 4, p2 | p2 | 0.844 |
+| How does the operating system create a process? | ch. 4, p4–p5 | p4 | 0.764 |
+| Which registers set the output level of a GPIO pin? | RP2040 datasheet p30 | p30 | 0.819 |
+
+5 of 5 top hits land on the expected page, against a done-when of 3 of 5. Two caveats for the
+report: the questions and pages were written by the same person who tuned the chunker, and
+five questions cannot measure retrieval quality. That is what the 25–30 tagged questions on
+19 Dec are for.
+
+## Day 6 - done (8 Dec, planned 12 Dec)
+
+`src/answer.py` retrieves five chunks, numbers them `[1]`–`[5]` with document and page, and
+gives the model only those sources:
+
+```bash
+python -m src.answer "How does the operating system create a process?"
+```
+
+Measured on the installed 4B model:
+
+- "How does the operating system create a process?" – a four-sentence answer citing `[1]`,
+  `[2]` and `[4]`, with the sources listed as OSTEP pp. 4, 1, 10, 5 and 8.
+- "Which registers set the output level of a GPIO pin?" – `GPIO_OUT` and `GPIO_HI_OUT`,
+  from datasheet p30, with the p48 read-back note from a second source.
+- "What is the capital of France?" – `Not in the documents.`, even though five chunks were
+  retrieved and scored 0.44–0.46. Retrieval always returns *something*; the refusal comes
+  from the prompt and from a check that maps any reply containing the refusal phrase back to
+  one exact string.
+
+Two prompt details are deliberate. Thinking is disabled (`think: false`): with it on, a
+one-word reply took 18.6 s; with it off, 0.6 s warm. And each source is capped at 1,500
+characters, because a table chunk can be 3,200 characters and five of them would eat the
+4k context before the question is asked.
+
+One limit to state plainly: the **source list is built from retrieval**, not parsed out of the
+model's prose, so the pages shown are real. The model is told not to write page numbers in
+sentences, but a 4B model can still add a wrong one; the app's citation list does not depend
+on it.
+
+This completes the week-1 pipeline, tagged `v0.1`.
+
 ## Next
 
-Day 5 (11 Dec): top-k cosine search that returns chunks with their page numbers, then five draft questions; 3 of 5 must return the right page.
+Day 7 (14 Dec) is the buffer: rerun the five questions, fix the worst miss, and start the
+tagged question set (25–30 questions, five held back). Then the UI, which is the only part of
+week 1 not built yet; the pipeline functions it needs already exist.
