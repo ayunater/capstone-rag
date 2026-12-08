@@ -8,7 +8,7 @@ Text retrieval first, page-image retrieval (ColSmol) added later as a second ret
 | Piece | Choice |
 | --- | --- |
 | PDF parsing | PyMuPDF 2.2 (includes layout/table helpers via `pymupdf_layout`) |
-| Settings | `python-dotenv` (`.env`, never committed) |
+| Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
 | Answer model | Any OpenAI-compatible endpoint, set per user in Settings, not in code |
 | UI | To be chosen on 26 Dec |
 
@@ -29,14 +29,20 @@ Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` 
 
 ```
 capstone-rag/
-  data/pdfs/         local PDFs (git-ignored, .gitkeep only)
-  index/             saved indexes and page images (git-ignored)
-  docs/pdf-list.md   the 5 to 10 documents and why they were chosen
+  data/
+    pdfs/              local PDFs (git-ignored, .gitkeep only)
+    sources.json       corpus manifest: files and page ranges
+  index/               saved indexes and page images (git-ignored)
+  src/                 loader, chunker, corpus, paths, settings
+  tests/               unittest suite, standard library only
+  docs/
+    pdf-list.md        bibliography: title, source, licence, page count
+    progress.md        report-ready description, decisions, viva answers
   requirements.txt
   requirements.lock.txt
 ```
 
-Code folders (`src/`, `app/`) get created with the tasks that need them, not before.
+Code folders are added with the task that needs them, not before.
 
 ## Corpus
 
@@ -85,6 +91,8 @@ Verified on the first two corpus files:
 - `rp2040-datasheet.pdf` — 615 pages, 1,938,952 chars, no empty pages
 - a scanned chapter (throwaway test) — correctly reports 3 of 4 pages empty instead of returning nothing
 
+Those checks are now automated in `tests/test_loader.py` (see Tests below).
+
 Known limits: box-drawn tables come out ragged (`│ │ │ ●`), and scanned pages need the
 page-image retriever (January), not OCR, for this project.
 
@@ -123,7 +131,58 @@ line with `chunk_id` (`doc_id:page:ordinal`), `pdf_sha256`, `doc_id`, `page`, `o
 `text`, `chars`. Same PDF bytes always produce the same index path, whatever the file is
 called.
 
+## Paths and settings (8 Dec)
+
+Two writable locations, for two different reasons:
+
+| What | Where | Why |
+| --- | --- | --- |
+| Settings | `%LOCALAPPDATA%\capstone-rag\settings.json` (macOS: `~/Library/Application Support/capstone-rag/`) | an installed app lives under `Program Files`, which is not writable, so a file saved next to the `.exe` silently fails to persist |
+| Index | `index/` inside the project | it has to travel to the demo laptop, so it is copied with the folder |
+
+`src/paths.py` resolves both. `CAPSTONE_RAG_HOME` moves the settings folder, which is how tests avoid the real one (and how a USB-stick demo could keep its own). `src/settings.py` is the only module that touches the file:
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `provider` | `ollama` | `CAPSTONE_RAG_PROVIDER` |
+| `base_url` | `http://127.0.0.1:11434` | `CAPSTONE_RAG_BASE_URL` |
+| `embed_model` | `nomic-embed-text` | `CAPSTONE_RAG_EMBED_MODEL` |
+| `answer_model` | empty until 12 Dec | `CAPSTONE_RAG_ANSWER_MODEL` |
+| `top_k` | 5 | `CAPSTONE_RAG_TOP_K` |
+| `request_timeout` | 120 s | `CAPSTONE_RAG_REQUEST_TIMEOUT` |
+
+Behaviour that matters: saves are atomic (temp file, then replace), keys a newer version does not know about survive a save, and a corrupt JSON file is renamed to `settings.json.bad` with defaults used instead of crashing the app. A `.env` in the project root is read at import (git-ignored, shell variables win). No API key belongs in `settings.json` — it is plain text; keys come from `.env` or the environment.
+
+The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, same fix.
+
+## Tests (8 Dec)
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+28 tests, about 0.2 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+
+| File | Covers |
+| --- | --- |
+| `tests/test_loader.py` | page count and numbering, scanned-page detection, stable `doc_id`, content hash, missing/non-PDF/password errors, text cleanup |
+| `tests/test_chunker.py` | no chunk mixes pages, a short page stays its own chunk, chunk ids, header/footer removal, stub folding, table page intact, page-range parsing, hash-named index path |
+| `tests/test_paths.py` | home override, Windows and Linux defaults, project-relative index |
+| `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
+
+## What is verified (and what is not)
+
+| Area | Verified | Not verified |
+| --- | --- | --- |
+| Loader | 8 corpus PDFs and generated test PDFs; Windows 11, Python 3.14 | real password-protected PDFs; files above 1 GB |
+| Chunker | 5,997 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
+| Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
+| Search, answers, UI | — | not built yet |
+
+The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
+
 ## Next
 
 Day 4 (10 Dec): embed chunks with `nomic-embed-text` through Ollama, store vectors next
-to the chunk records, and prove a second run loads them without recomputing.
+to the chunk records, and prove a second run loads them without recomputing. Settings and
+paths are ready, so the only prerequisite is `ollama pull nomic-embed-text`.

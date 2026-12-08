@@ -20,11 +20,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from src import paths
 from src.chunker import chunk_document, index_path, parse_pages, write_jsonl
 from src.loader import Document, load_pdf
 
-DATA_DIR = Path("data/pdfs")
-SOURCES_FILE = Path("data/sources.json")
+DATA_DIR = paths.pdfs_dir()
+SOURCES_FILE = paths.sources_file()
 
 
 @dataclass(frozen=True)

@@ -21,6 +21,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from src import paths
 from src.loader import Document, load_pdf
 
 # A line repeated on more than half the pages is furniture (running header/footer),
@@ -239,9 +240,14 @@ def write_jsonl(chunks: list[Chunk], path: str | Path) -> Path:
     return path
 
 
-def index_path(document: Document, root: str | Path = "index/chunks") -> Path:
-    """Index files are named by the PDF's hash: same bytes, same index, any filename."""
-    return Path(root) / f"{document.sha256[:12]}.jsonl"
+def index_path(document: Document, root: str | Path | None = None) -> Path:
+    """Index files are named by the PDF's hash: same bytes, same index, any filename.
+
+    The default comes from ``src.paths`` rather than the working directory, so
+    running the CLI from another folder still writes into the project.
+    """
+    directory = Path(root) if root is not None else paths.chunks_dir()
+    return directory / f"{document.sha256[:12]}.jsonl"
 
 
 def main(argv: list[str] | None = None) -> int:

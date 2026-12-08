@@ -34,13 +34,16 @@ layer on top, added at the end of December.
 | `src/loader.py` | 200 | PDF → `Document` with `Page` objects, each carrying its 1-based page number |
 | `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
 | `src/corpus.py` | 88 | reads the corpus manifest, builds all chunk files |
+| `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
+| `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
+| `tests/` | 6 files | 28 unittest checks for loader, chunker, paths and settings |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,997 chunks**,
 5.5 MB of chunk JSON.
 
-## 3. Five decisions, and the reason for each
+## 3. Six decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -73,7 +76,34 @@ cannot mean cutting it up. `data/sources.json` records `"pages": "9-60,195-215,5
 so the index uses 91 of 615 pages while the file on disk is untouched. The same field
 trims the 500-page textbooks later without touching code.
 
-## 4. Things testing caught (use these in the report)
+**f. Settings go to the per-user app-data folder; the index stays in the project.**
+An installed app sits under `Program Files`, which a normal account cannot write to, so a
+settings file saved next to the `.exe` silently never persists. `src/paths.py` resolves
+`%LOCALAPPDATA%\capstone-rag\` (or the macOS/Linux equivalent), and `src/settings.py` is the
+only module that touches the file: defaults, environment overrides (including an optional
+git-ignored `.env`), atomic saves, and a corrupt file renamed to `.bad` instead of crashing.
+The index is the opposite case — it has
+to travel to the demo laptop — so it stays inside the project folder.
+
+## 4. What was carried over from Readora
+
+Readora is a previous Java/PDFBox desktop app by the same author. It is a different product,
+but four of its engineering decisions apply here; two are deliberately deferred.
+
+| Lesson | In Readora | Here | Status |
+| --- | --- | --- | --- |
+| Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
+| One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 28 checks, standard library only | adopted 8 Dec |
+| Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
+| Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
+| README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
+
+Not copied: the Swing threading model, the editor/redaction features, and the 79-file
+granularity. Readora is an application; this project is a pipeline with a thin UI, and
+copying its structure would add folders without adding function.
+
+## 5. Things testing caught (use these in the report)
 
 1. **A table was silently split across three chunks.** First version used a 1.5× hard cap;
    page 201 was 2,828 characters, so even the table branch split it. Raised the table cap to
@@ -90,7 +120,7 @@ trims the 500-page textbooks later without touching code.
 5. **Figure caption labels nearly got deleted** by the furniture filter, because
    "Figure 12." is a short repeated edge line. Added an exception for `Figure N.` / `Table N.`.
 
-## 5. Corpus and licensing
+## 6. Corpus and licensing
 
 | Document | Pages | Indexed | Licence |
 | --- | --- | --- | --- |
@@ -103,12 +133,12 @@ All free to use. The two CC BY works allow modification; the datasheet does not,
 page-range approach. PDFs are git-ignored; the manifest and bibliography are committed, so
 the repo still records exactly what the index was built from.
 
-## 6. Against the plan
+## 7. Against the plan
 
 | Date | Task | Status |
 | --- | --- | --- |
 | 7 Dec | repo, venv, README, first PDFs, first push | done |
-| 8 Dec | loader: pages with text and page numbers | done |
+| 8 Dec | loader verification: automated tests; settings and paths modules | done |
 | 9 Dec | chunking keeping page numbers; collect the PDFs | done |
 | 10 Dec | text embedder, index cached to disk | next |
 | 11 Dec | search top chunks; 5 draft questions | not started |
@@ -117,7 +147,7 @@ Ahead of schedule by two days, with the corpus already complete rather than "col
 9 Dec". Do not spend that time on extra features: use it to get the embedder and search
 solid before 12 Dec.
 
-## 7. Known limits (say these before an examiner finds them)
+## 8. Known limits (say these before an examiner finds them)
 
 - No embeddings yet, so retrieval quality is unmeasured. Phase 1 scores come on 19 Dec.
 - Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
@@ -126,8 +156,12 @@ solid before 12 Dec.
   retriever in January. Two or three figure questions are held back for exactly that.
 - Headers that vary slightly in wording per page can survive the filter. It is a heuristic,
   not OCR-grade layout analysis.
+- The macOS and Linux path branches are written and unit-tested by faking `sys.platform`,
+  but only the Windows branch has run on a real machine.
+- Settings are plain JSON and hold no secrets. If a hosted model is used later, its API
+  key must come from the environment, not from this file.
 
-## 8. Likely viva questions
+## 9. Likely viva questions
 
 **Why not just send the whole PDF to the model?**
 Context limits, cost, and no page-level grounding. Retrieval also lets a 4B local model
@@ -163,9 +197,20 @@ sentence from text we chose.
 Embedding 800-character chunks and searching 6,000 vectors is cheap. Only the page-image
 retriever is heavy, and that indexing can run once on a free Colab/Kaggle GPU.
 
-## 9. How it was built
+**Why are settings not saved next to the program?**
+Because after installation that folder is read-only for a normal user account, so the file
+would silently never persist. `%LOCALAPPDATA%` is writable and per user. The index is the
+opposite case: it has to travel to the demo laptop, so it stays with the project.
+
+**How do you know the loader and chunker still work after a change?**
+28 automated checks run in under a second: `python -m unittest discover -s tests`. They
+build their own PDFs, so they do not depend on the corpus, and they pin the rules the
+report claims — page numbering, no cross-page chunks, table pages kept whole.
+
+## 10. How it was built
 
 Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over Ollama's
 HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
-numbers in this document come from those runs, not from estimates.
+numbers in this document come from those runs, not from estimates. The loader, chunker,
+paths and settings modules are covered by 28 automated tests (standard-library `unittest`).
