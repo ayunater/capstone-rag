@@ -44,14 +44,19 @@ top, added at the end of December.
 | `src/answer.py` | 298 | retrieved pages → numbered prompt → answer with cited pages; optional history, document scope and a live text callback; `--detailed` widens the budget |
 | `src/chat.py` | 161 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
-| `tests/` | 14 files | 127 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat and library |
+| `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
+| `tests/` | 15 files | 142 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library and evaluation |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
+| `data/questions.jsonl` | 15 | tagged question sheet: question, expected page(s), tag, and the evidence note |
+| `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
+| `scripts/setup-vision.bat` | 60 | one-time January install: CPU torch, Sentence Transformers, ColSmol-500M/256M prefetch, smoke test |
+| `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Seventeen decisions, and the reason for each
+## 3. Eighteen decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -291,9 +296,46 @@ copying its structure would add folders without adding function.
     rewarded generic words and cost p6 five places) and chunk-level fusion (it inflated
     pages with several near-top chunks). The remaining miss is honest: the cleaned question
     *without* the word "diagram" leaves p6 at rank 9, outside `k=5`, because several
-    legitimate process-API pages outscore it lexically. The planned ±1 page-neighbour
-    expansion is the cheap cover; that belongs to the tagged evaluation. Measured cost:
+    legitimate process-API pages outscore it lexically. A ±1 page-neighbour window was
+    considered and rejected: citations must name exactly the page retrieval ranked, so the
+    miss stays visible instead of being padded away. Measured cost:
     28–264 ms per query including a one-off 0.3 s tokenised index build.
+13. **The question sheet caught its own ground truth.** The first pass expected the OSI
+    question only on p32, because that page is Figure 1.13 and a phrase search found no
+    "presentation layer" text. The model then cited p33 and named the layers from prose;
+    re-reading p33 showed application, presentation, session, transport, network and data
+    link are all there, with only the physical layer implied. The expected pages were
+    corrected to p32 and p33. Writing the evidence note for every expected page is what
+    made the mistake visible instead of silently scoring the model as wrong.
+
+### Phase 1 baseline, 9 Dec
+
+Fifteen questions (13 answerable, 2 absent-topic) are in `data/questions.jsonl`; each
+expected page carries a note saying what on the page answers it, written before the run.
+`python -m src.evaluate` measures retrieval, and `--answers` also calls the model to score
+whether a cited page was expected and whether absent-topic questions were refused.
+
+| Tag | n | Hit@1 | Hit@5 | MRR | Cited | Refused |
+| --- | --- | --- | --- | --- | --- | --- |
+| definition | 4 | 2/4 | 4/4 | 0.71 | 4/4 | — |
+| compare | 3 | 1/3 | 3/3 | 0.67 | 3/3 | — |
+| mechanism | 2 | 1/2 | 2/2 | 0.67 | 2/2 | — |
+| figure | 2 | 0/2 | 2/2 | 0.50 | 2/2 | — |
+| procedure | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
+| table | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
+| refusal | 0 | — | — | — | — | 2/2 |
+| **overall** | **13** | **6/13 (46%)** | **13/13 (100%)** | **0.71** | **13/13** | **2/2** |
+
+The honest headline is Hit@1 46%, not Hit@5 100%: every expected page was somewhere in
+the prompt, but half the time another page was ranked first. The figure tag is the clearest
+pattern (rank 2 both times): "states" pulls TCP connection states, and the OSI question's
+canonical picture is p32 while the layer names run through p33. Both answers still cited an
+expected page, so the model saw the material even when the ranking was not ideal. For q08
+the answer reconstructs six layer names from text and says the physical layer is not named;
+the complete stack is only in the figure, which is the January case. Retrieval takes
+40–540 ms; a streamed answer takes about 14 s on CPU. This is the before column for the
+19 Dec milestone. The 25–30 question expansion and the second tagger are still open, so it
+is a baseline, not a final score.
 
 ## 6. Corpus and licensing
 
@@ -319,7 +361,8 @@ the repo still records exactly what the index was built from.
 | 11 Dec | search top chunks; 5 draft questions | done (8 Dec), 5 of 5 top-1 |
 | 12 Dec | answer with citations, refusal, tag v0.1 | done (8 Dec) |
 | 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; chat context, per-PDF scope, user PDF import, streamed answers | done |
-| 9 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid`, 27 new checks | done |
+| 9 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid`, 23 new checks | done |
+| 9 Dec | tagged question sheet (15 questions with evidence notes), Phase 1 scorer, baseline recorded | done (started ahead of 15 Dec) |
 
 Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, the embedder on
 8 Dec rather than 10 Dec, and search plus answers on 8 Dec rather than 12 Dec. The freed
@@ -329,10 +372,13 @@ block.
 
 ## 8. Known limits (say these before an examiner finds them)
 
-- Retrieval has only been measured on five questions with known pages, and all five top-1
-  hits landed on the expected page. Those questions were written after reading the corpus,
-  so they are a smoke test, not a blind benchmark; the 25–30 tagged questions on 19 Dec are
-  the real measurement.
+- Retrieval has only been measured on 15 questions with hand-checked pages (13 answerable,
+  2 absent-topic). The full set is now in the prompt (13/13 inside top 5), but another page
+  was ranked first in 7 of 13 cases, so Hit@1 is 46% and MRR 0.71. Those questions were
+  written by the author after reading the corpus, so this is a baseline, not a blind
+  benchmark; 25–30 questions and an independent tagger on 19 Dec are the real measurement.
+  Two refusals are too few to claim an abstention rate, and q08's OSI answer is reconstructed
+  from p33 prose because the complete stack exists only in the p32 figure.
 - Ranking is sensitive to wording, and "diagram" used to be the strongest single offender.
   The hybrid ranker (BM25 + cosine, repeated-term gate) fixes the original question: p6 moves
   from rank 30 to 3 and `liec-digital` p349 disappears, so the blocked-state definition is in

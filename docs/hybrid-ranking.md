@@ -45,7 +45,10 @@ ASCII diagram's transitions are cited to p6, which is the page that holds Figure
 C is a recorded miss, not a hidden one: without the word "diagram", p6's lexical rank falls
 below several legitimate process pages (the process API chapter, threads) and it lands at 9,
 outside `k=5`. The answer still gets p5/p2/p10 and can list the states, but not Figure 4.2.
-The planned ±1 page-neighbour expansion would cover this; it is not in yet.
+Page-neighbour expansion is **not** applied around citations: a source is exactly a page
+retrieval ranked, never a ±1 window. If a neighbour page matters, it must be retrieved and
+cited as its own page. That leaves C as a real miss for the tagged set to price, not a
+silent padding rule.
 
 Latency: 28–264 ms per query (first query includes the one-off 0.2–0.3 s index build, 5,988
 pages). Cosine alone was 20–40 ms. The tokenised index is built from chunk records that
@@ -187,9 +190,11 @@ Do not change layout yet. First measure it: for each of the 25–30 tagged quest
 the page, the chunk ordinal of the sentence that answers it, and whether that chunk is prose
 or figure fragment. If the misses cluster in figure-adjacent pages, the next levers are:
 
-1. **Page-neighbour expansion (±1, with a character cap).** This is the cheapest fix for the
-   C miss and for figures on the next page; it needs a budget so five pages do not become
-   fifteen.
+1. **Page-neighbour expansion was rejected as a default.** It would silently widen every
+   citation to a ±1 window, so "source [3]" would no longer name one page and the prompt
+   would grow by 40–60%. A cited page stays exactly the page retrieval ranked. If a
+   neighbour genuinely answers the question it has to be retrieved and cited on its own;
+   keeping the C miss visible is preferable to a rule that hides which page the model saw.
 2. **Figure-text flag.** Mark pages whose text is mostly short lines and keep that fragment
    out of the page embedding while keeping it in the prompt. Vectors change: a rebuild.
 3. **Reading order.** Two-column documents produce interleaved text. This is a loader change

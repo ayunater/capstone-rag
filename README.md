@@ -203,7 +203,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-127 tests, about 1 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+142 tests, about 1.4 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -218,6 +218,7 @@ python -m unittest discover -s tests -v
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
+| `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 
 ## What is verified (and what is not)
 
@@ -227,7 +228,7 @@ python -m unittest discover -s tests -v
 | Chunker | 5,988 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
 | Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
-| Search | 5 recorded questions, top-1 hit on the expected page; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
+| Search | 15 tagged questions: 13/13 expected pages inside top 5 and 6/13 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | 25–30 question set and second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
@@ -471,8 +472,56 @@ already doing its job, and coverage cost p6 five places) and chunk-level fusion 
 pages that happened to have several chunks near the top). Both are written up, with numbers,
 in `docs/hybrid-ranking.md`. Query cost is 28–264 ms including a one-off 0.3 s index build.
 
+## Evaluation - Phase 1 baseline (9 Dec)
+
+The five draft questions were a smoke test written after reading the corpus, so they cannot
+carry a report claim. They are replaced by `data/questions.jsonl`: one JSON object per line
+with the question, its tag, the page(s) that genuinely answer it, and a note saying what on
+the page is the evidence. The note is written before the run so the sheet is not bent to fit
+the result. Absent-topic questions have an empty `expect` list and tag `refusal`.
+
+`src/evaluate.py` scores three separate things:
+
+```bash
+python -m src.evaluate                  # retrieval only: rank of the first expected page
+python -m src.evaluate --answers        # also call the model: cited page and refusal
+python -m src.evaluate --tag figure -k 10
+python -m src.evaluate --no-hybrid      # cosine-only comparison
+python -m src.evaluate --answers --out docs/eval/phase1-text.md
+```
+
+Retrieval reports Hit@1, Hit@k and MRR per tag. `--answers` parses the `[n]` markers the
+model actually used and checks whether one points at an expected page — a page being in the
+prompt is not the same as a page being cited. Refusal questions score only whether the reply
+is exactly `Not in the documents.` Nothing here judges prose quality; that stays hand-scored.
+
+Fifteen questions are in the first tranche: 13 answerable across definition, procedure,
+mechanism, table, figure and compare, plus 2 absent topics. Q08 is deliberate: the OSI stack
+is Figure 1.13 on p32, while the layer names are mostly in the prose on p33, so both pages
+are acceptable. That is a January page-image case, not something the text score should hide.
+
+| Tag | n | Hit@1 | Hit@5 | MRR | Cited | Refused |
+| --- | --- | --- | --- | --- | --- | --- |
+| definition | 4 | 2/4 | 4/4 | 0.71 | 4/4 | — |
+| compare | 3 | 1/3 | 3/3 | 0.67 | 3/3 | — |
+| mechanism | 2 | 1/2 | 2/2 | 0.67 | 2/2 | — |
+| figure | 2 | 0/2 | 2/2 | 0.50 | 2/2 | — |
+| procedure | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
+| table | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
+| refusal | 0 | — | — | — | — | 2/2 |
+| **overall** | **13** | **6/13 (46%)** | **13/13 (100%)** | **0.71** | **13/13** | **2/2** |
+
+The honest headline is Hit@1 46%, not Hit@5 100%: every expected page was somewhere in the
+prompt, but a different page was ranked first in more than half the runs. The figure tag is
+the clearest pattern (rank 2 both times). Retrieval takes 40–540 ms; a streamed answer takes
+about 14 s on CPU. The full run, including per-question ranks and cited pages, is in
+`docs/eval/phase1-text.md`. This is the before column for the 19 Dec milestone; 25–30
+questions and a second tagger are still open.
+
 ## Next
 
-Day 7 (14 Dec) is the buffer: rerun the five questions, fix the worst miss, and start the
-tagged question set (25–30 questions, five held back). Then the UI, which is the only part of
-week 1 not built yet; the pipeline functions it needs already exist.
+Day 7 (14 Dec) is the buffer: fix the worst Phase 1 miss and expand the sheet to 25–30
+questions with five refusals. Then the UI, which is the only part of week 1 not built yet;
+the pipeline functions it needs already exist. January adds the page-image retriever:
+`scripts/setup-vision.bat` installs CPU torch and prefetches ColSmol-500M and 256M, and
+`scripts/smoke_vision.py` checks that one real page encodes on this machine.
