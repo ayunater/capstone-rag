@@ -71,7 +71,7 @@ class ChatSession:
             return f"{previous} {question}"
         return question
 
-    def ask(self, question: str) -> Answer:
+    def ask(self, question: str, *, on_text=None) -> Answer:
         answer = ask(
             question,
             index=self.index,
@@ -79,6 +79,7 @@ class ChatSession:
             doc_id=self.doc_id,
             retrieval=self.retrieval_query(question),
             history=self.history(),
+            on_text=on_text,
         )
         self.turns.append((question.strip(), answer.text))
         return answer
@@ -122,6 +123,9 @@ def main(argv: list[str] | None = None) -> int:
     scope = args.doc or f"all {len(index.documents())} documents"
     print(f"Chatting with {scope}. /exit to quit, /sources to reprint the last pages.")
 
+    def show(piece: str) -> None:
+        print(piece, end="", flush=True)
+
     last: Answer | None = None
     while True:
         try:
@@ -142,13 +146,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         try:
-            last = session.ask(question)
+            last = session.ask(question, on_text=show)
         except (SearchError, OllamaError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             continue
 
         print()
-        print(last.text)
         print_sources(last)
 
 

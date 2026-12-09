@@ -86,3 +86,75 @@ def chat(
     if not isinstance(content, str) or not content.strip():
         raise OllamaError(f"{model!r} returned an empty reply")
     return content.strip()
+
+
+def chat_stream(
+    messages: list[dict],
+    *,
+    model: str,
+    base_url: str,
+    timeout: float,
+    options: dict | None = None,
+    think: bool = False,
+):
+    """Yield reply text as it arrives, one piece at a time.
+
+    Ollama answers a streaming request with one JSON object per line; each
+    carries the next piece of the message. The first piece arrives after the
+    prompt is processed, which is why the cursor still pauses before the text
+    starts even though the wait after that is visible.
+
+    Errors use the same mapping as :func:`post_json`: a dropped runner is
+    retryable, a bad request is not.
+    """
+    payload: dict = {
+        "model": model,
+        "messages": messages,
+        "stream": True,
+        "think": think,
+    }
+    if options:
+        payload["options"] = options
+
+    url = f"{base_url.rstrip('/')}/api/chat"
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            for raw in response:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise OllamaError(
+                        f"{url} streamed a line that is not JSON: {exc}"
+                    ) from exc
+
+                detail = event.get("error")
+                if detail:
+                    message = f"{url} returned an error: {str(detail)[:300]}"
+                    if looks_transient(str(detail)):
+                        raise OllamaUnavailable(message)
+                    raise OllamaError(message)
+
+                piece = (event.get("message") or {}).get("content")
+                if isinstance(piece, str) and piece:
+                    yield piece
+                if event.get("done"):
+                    break
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace").strip()
+        message = f"{url} returned HTTP {exc.code}: {detail[:300]}"
+        if exc.code >= 500 or looks_transient(detail):
+            raise OllamaUnavailable(message) from exc
+        raise OllamaError(message) from exc
+    except urllib.error.URLError as exc:
+        raise OllamaUnavailable(
+            f"cannot reach Ollama at {url} ({exc.reason}). Is `ollama serve` running?"
+        ) from exc

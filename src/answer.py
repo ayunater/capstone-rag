@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from src import ollama, settings
@@ -156,6 +157,23 @@ def build_messages(
     ]
 
 
+def _reply_text(
+    messages: list[dict], *, on_text: Callable[[str], None] | None = None, **kwargs
+) -> str:
+    """One model call, non-streaming by default, streamed when a sink is given."""
+    if on_text is None:
+        return ollama.chat(messages, **kwargs)
+
+    pieces: list[str] = []
+    for piece in ollama.chat_stream(messages, **kwargs):
+        pieces.append(piece)
+        on_text(piece)
+    text = "".join(pieces).strip()
+    if not text:
+        raise OllamaError(f"{kwargs.get('model')!r} returned an empty reply")
+    return text
+
+
 def ask(
     question: str,
     *,
@@ -166,6 +184,7 @@ def ask(
     doc_id: str | None = None,
     retrieval: str | None = None,
     history: list[tuple[str, str]] | None = None,
+    on_text: Callable[[str], None] | None = None,
 ) -> Answer:
     """Retrieve, prompt, and return the reply with the pages behind it.
 
@@ -174,7 +193,8 @@ def ask(
     ``doc_id`` scopes retrieval to one PDF. ``retrieval`` is the query searched
     for, when a caller has expanded an elliptical follow-up; the model still
     sees ``question`` as asked. ``history`` is earlier (question, answer) turns,
-    for pronoun resolution only.
+    for pronoun resolution only. ``on_text`` receives the reply as it is
+    generated, for a live display; the returned ``Answer.text`` is complete.
     """
     config = settings.load()
     model = config["answer_model"]
@@ -192,7 +212,7 @@ def ask(
     if not hits:
         return Answer(question=question, text=NOT_FOUND, sources=[], model=model)
 
-    text = ollama.chat(
+    text = _reply_text(
         build_messages(
             question,
             hits,
@@ -200,6 +220,7 @@ def ask(
             detailed=detailed,
             history=history,
         ),
+        on_text=on_text,
         model=model,
         base_url=config["base_url"],
         timeout=config["request_timeout"],
@@ -244,15 +265,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     question = " ".join(args.question)
+
+    def show(piece: str) -> None:
+        print(piece, end="", flush=True)
+
     try:
         answer = ask(
-            question, k=args.k, detailed=args.detailed, doc_id=args.doc
+            question,
+            k=args.k,
+            detailed=args.detailed,
+            doc_id=args.doc,
+            on_text=show,
         )
     except (SearchError, OllamaError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    print(answer.text)
+    print()
     if answer.sources:
         print("\nSources:")
         for source in answer.sources:

@@ -201,6 +201,31 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(search.call_args.args[0], "what states can a process be in? what about blocked?")
         self.assertEqual(search.call_args.kwargs["doc_id"], "ostep-cpu-intro")
 
+    def test_streaming_passes_pieces_on_and_keeps_the_whole_text(self) -> None:
+        pieces: list[str] = []
+
+        with mock.patch(
+            "src.answer.ollama.chat_stream",
+            return_value=iter(["A process ", "is a running ", "program [1]."]),
+        ) as stream:
+            answer = ask("q", hits=HITS, on_text=pieces.append)
+
+        self.assertEqual(pieces, ["A process ", "is a running ", "program [1]."])
+        self.assertEqual(answer.text, "A process is a running program [1].")
+        self.assertEqual(stream.call_args.kwargs["model"], "qwen3.5:4b")
+
+    def test_streaming_does_not_use_the_blocking_call(self) -> None:
+        with mock.patch("src.answer.ollama.chat_stream", return_value=iter(["x [1]"])):
+            with mock.patch("src.answer.ollama.chat") as blocking:
+                ask("q", hits=HITS, on_text=lambda piece: None)
+
+        blocking.assert_not_called()
+
+    def test_an_empty_streamed_reply_is_an_error(self) -> None:
+        with mock.patch("src.answer.ollama.chat_stream", return_value=iter([])):
+            with self.assertRaises(ollama.OllamaError):
+                ask("q", hits=HITS, on_text=lambda piece: None)
+
 
 if __name__ == "__main__":
     unittest.main()

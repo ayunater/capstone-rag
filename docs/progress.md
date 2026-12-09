@@ -38,10 +38,10 @@ top, added at the end of December.
 | `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
 | `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
-| `src/ollama.py` | 88 | one HTTP client for embedding and chat; maps transport drops to a retryable error |
+| `src/ollama.py` | 160 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked |
 | `src/search.py` | 291 | question → top-k cosine hits with the query prefix, optional single-document scope, then expand the winning chunks to whole pages |
-| `src/answer.py` | 269 | retrieved pages → numbered prompt → answer with cited pages; optional history and document scope; `--detailed` widens the budget |
-| `src/chat.py` | 158 | a terminal conversation: follow-up retrieval, last three turns, `/sources`, `/exit` |
+| `src/answer.py` | 298 | retrieved pages → numbered prompt → answer with cited pages; optional history, document scope and a live text callback; `--detailed` widens the budget |
+| `src/chat.py` | 161 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `tests/` | 13 files | 100 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, answer, chat and library |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
@@ -50,7 +50,7 @@ top, added at the end of December.
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Fifteen decisions, and the reason for each
+## 3. Sixteen decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -179,6 +179,14 @@ is cached, scoped and searched exactly like a corpus document. The registry also
 `remove` safe: it refuses ids it did not add, so deleting an import cannot silently delete a
 corpus chapter.
 
+**q. The answer streams; the returned object is still the whole answer.**
+A blinking cursor for six seconds looks like a hang. Ollama's `/api/chat` already streams
+one JSON object per line, so the client reads that stream and `ask()` forwards each piece to
+an optional callback; the CLI prints pieces and the session still stores the complete text
+for history and for `/sources`. Non-streaming stays the default when no callback is passed,
+which keeps the tests and the library callers unchanged. Measured: first piece at 2.2 s
+(prompt processing, which streaming cannot shorten), the other 92 pieces over 3.8 s.
+
 ## 4. What was carried over from Readora
 
 Readora is a previous Java/PDFBox desktop app by the same author. It is a different product,
@@ -188,7 +196,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 100 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 104 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -273,7 +281,7 @@ the repo still records exactly what the index was built from.
 | 10 Dec | text embedder, index cached to disk | done (8 Dec) |
 | 11 Dec | search top chunks; 5 draft questions | done (8 Dec), 5 of 5 top-1 |
 | 12 Dec | answer with citations, refusal, tag v0.1 | done (8 Dec) |
-| 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; chat context, per-PDF scope, user PDF import | done |
+| 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; chat context, per-PDF scope, user PDF import, streamed answers | done |
 
 Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, the embedder on
 8 Dec rather than 10 Dec, and search plus answers on 8 Dec rather than 12 Dec. The freed
@@ -402,7 +410,7 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-100 automated checks run in under a second: `python -m unittest discover -s tests`. They
+104 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
 cosine, citations mapped back to pages, page expansion deduping by page, document scoping,

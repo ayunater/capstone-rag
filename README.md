@@ -34,6 +34,36 @@ pip install -r requirements.txt
 
 Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` wheels.
 
+### PowerShell shortcuts
+
+Typing `.\.venv\Scripts\python.exe -m src.answer "..."` every time gets old, and the CLI
+modules import `src.*`, so they only work with the project root as the working directory.
+Both problems are one profile file. `$PROFILE` on this machine is
+`C:\Users\Ayush\OneDrive\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`:
+
+```powershell
+$CapstoneRoot = Join-Path $env:USERPROFILE 'OneDrive\Desktop\capstone-rag'
+$CapstonePython = Join-Path $CapstoneRoot '.venv\Scripts\python.exe'
+
+function rag { & $CapstonePython @args }                       # the venv Python
+function ask { Push-Location $CapstoneRoot
+    try { & $CapstonePython -m src.answer @args } finally { Pop-Location } }
+function ragchat { Push-Location $CapstoneRoot
+    try { & $CapstonePython -m src.chat @args } finally { Pop-Location } }
+```
+
+Then, from any folder in a new PowerShell window:
+
+```powershell
+ask "what states can a process be in" --detailed
+ask --doc rp2040-datasheet "which registers set the output level of a gpio pin"
+ragchat --doc ostep-cpu-intro
+rag -m src.search --docs
+```
+
+Windows blocks profile scripts by default; `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+turns them on for this user only (local scripts run, downloaded ones still need a signature).
+
 ## Layout
 
 ```
@@ -42,7 +72,7 @@ capstone-rag/
     pdfs/              local PDFs (git-ignored, .gitkeep only)
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
-  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, answer
+  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, answer, chat, library
   tests/               unittest suite, standard library only
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
@@ -171,7 +201,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-100 tests, about 1 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+104 tests, about 1 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -181,7 +211,7 @@ python -m unittest discover -s tests -v
 | `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message |
-| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-page truncation, whole-page expansion before prompting, detailed-mode budgets and explicit `-k`, history block ordering and citation stripping, document scope and retrieval query forwarded |
+| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-page truncation, whole-page expansion before prompting, detailed-mode budgets and explicit `-k`, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
@@ -196,7 +226,7 @@ python -m unittest discover -s tests -v
 | Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
 | Search | 5 recorded questions, top-1 hit on the expected page; ranking over 5,988 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
-| Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
+| Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
@@ -363,6 +393,14 @@ to another embedding tweak. Recording it here rather than deleting the question 
 ## Chat and your own PDFs - done (9 Dec)
 
 Two product features became real, both on the same retrieval path:
+
+**Live text.** The answer is streamed, not awaited: `ollama.chat_stream` reads Ollama's
+one-JSON-object-per-line stream, `ask(..., on_text=...)` forwards each piece to a callback,
+and the CLI prints it as it arrives. Measured on "what is a process?": the first piece
+arrives after 2.2 s (prompt processing, which no stream can shorten) and the remaining 92
+pieces follow over 3.8 s, so the wait after that is visible instead of a blinking cursor.
+Non-streaming remains the default for callers that pass no callback, and the returned
+`Answer.text` is still the complete reply.
 
 **A conversation.** `python -m src.chat` keeps the last three turns in the prompt
 (citations stripped, because source numbers restart each turn) and, when a question starts

@@ -86,6 +86,14 @@ class ChatSessionTest(unittest.TestCase):
             kwargs["history"], [("What states can a process be in?", "ok")]
         )
 
+    def test_ask_forwards_the_live_text_sink(self) -> None:
+        sink = lambda piece: None
+
+        with mock.patch("src.chat.ask", return_value=reply()) as ask:
+            self.session().ask("question", on_text=sink)
+
+        self.assertIs(ask.call_args.kwargs["on_text"], sink)
+
 
 if __name__ == "__main__":
     unittest.main()
