@@ -42,7 +42,7 @@ Both problems are one profile file. `$PROFILE` on this machine is
 `C:\Users\Ayush\OneDrive\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`:
 
 ```powershell
-$CapstoneRoot = Join-Path $env:USERPROFILE 'OneDrive\Desktop\capstone-rag'
+$CapstoneRoot = 'C:\Projects\capstone-rag'
 $CapstonePython = Join-Path $CapstoneRoot '.venv\Scripts\python.exe'
 
 function rag { & $CapstonePython @args }                       # the venv Python
@@ -98,13 +98,13 @@ python -m src.corpus --list     # what would be indexed, with chunk counts
 python -m src.corpus --build    # write index/chunks/<hash>.jsonl
 ```
 
-### Note on the OneDrive-synced desktop
+### Where the project lives
 
-This project lives on the desktop, which Windows redirects to `C:\Users\Ayush\OneDrive\Desktop`.
-OneDrive treats `.venv` as thousands of tiny files it may offload ("free up space"), which breaks the
-interpreter. If imports suddenly fail with missing modules, right-click the project folder, choose
-**Always keep on this device**, and as a last resort rebuild the venv with
-`python -m venv .venv && .venv\Scripts\pip install -r requirements.lock.txt`.
+`C:\Projects\capstone-rag`, outside OneDrive. The earlier copy was on
+`C:\Users\Ayush\OneDrive\Desktop`, where OneDrive treats `.venv` as thousands of tiny files it
+may offload ("free up space") and break the interpreter. The index and vectors travel with
+this folder; only the settings file lives in `%LOCALAPPDATA%`. If the folder moves again,
+update `$CapstoneRoot` in the PowerShell profile.
 
 ## Day 1 - done
 
