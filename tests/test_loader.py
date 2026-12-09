@@ -85,6 +85,23 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual(clean_text("one   \n\ntwo"), "one\n\ntwo")
         self.assertEqual(clean_text("a\n\n\n\nb"), "a\n\nb")
 
+    def test_clean_text_joins_a_hyphenated_word_whose_next_line_is_indented(self) -> None:
+        # PyMuPDF keeps the indentation of the continuation line.
+        self.assertEqual(clean_text("the mem-\n     ory it uses"), "the memory it uses")
+        self.assertEqual(clean_text("multi-\n\tline"), "multiline")
+
+    def test_clean_text_leaves_real_dashes_and_lists_alone(self) -> None:
+        self.assertEqual(clean_text("one\n- two"), "one\n- two")
+        self.assertEqual(clean_text("well-known"), "well-known")
+        self.assertEqual(clean_text("trailing -\nnext"), "trailing -\nnext")
+
+    def test_clean_text_folds_ligatures_into_plain_letters(self) -> None:
+        self.assertEqual(
+            clean_text("\ufb01rst re\ufb01ne \ufb02ow o\ufb03ce ba\ufb04e"),
+            "first refine flow office baffle",
+        )
+        self.assertEqual(clean_text("area 5 mm\u00b2"), "area 5 mm\u00b2")  # not NFKC
+
 
 if __name__ == "__main__":
     unittest.main()

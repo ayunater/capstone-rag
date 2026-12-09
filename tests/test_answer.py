@@ -5,9 +5,11 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
+import numpy as np
+
 from src import ollama
-from src.answer import NOT_FOUND, ask, build_messages
-from src.search import SearchHit
+from src.answer import NOT_FOUND, ask, build_messages, format_history, strip_citations
+from src.search import SearchHit, SearchIndex
 
 
 HITS = [
@@ -78,52 +80,126 @@ class AnswerTest(unittest.TestCase):
             with self.assertRaises(ollama.OllamaError):
                 ask("What is a process?", hits=HITS)
 
-    def test_sources_are_truncated_per_chunk(self) -> None:
+    def test_sources_are_truncated_per_page(self) -> None:
         long_hit = SearchHit(
             chunk_id="doc:1:1",
             doc_id="doc",
             page=1,
-            text="x" * 5000,
+            text="x" * 8000,
             score=0.5,
         )
         messages = build_messages("q", [long_hit])
         source_block = messages[1]["content"]
-        self.assertLess(source_block.count("x"), 2000)
+        self.assertEqual(source_block.count("x"), 4000)
 
     def test_normal_mode_keeps_five_sources(self) -> None:
-        with mock.patch("src.answer.search", return_value=HITS) as search:
+        with mock.patch("src.answer.search_pages", return_value=HITS) as search:
             with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
                 ask("What is a process?")
 
         self.assertEqual(search.call_args.kwargs["k"], 5)
 
     def test_detailed_mode_retrieves_six_sources_and_a_wider_context(self) -> None:
-        with mock.patch("src.answer.search", return_value=HITS) as search:
+        with mock.patch("src.answer.search_pages", return_value=HITS) as search:
             with mock.patch("src.answer.ollama.chat", return_value="x [1]") as chat:
                 ask("What is a process?", detailed=True)
 
         self.assertEqual(search.call_args.kwargs["k"], 6)
         self.assertEqual(chat.call_args.kwargs["options"]["num_ctx"], 16384)
 
-    def test_detailed_mode_asks_for_depth_and_allows_longer_excerpts(self) -> None:
+    def test_detailed_mode_asks_for_depth_and_allows_longer_pages(self) -> None:
         long_hit = SearchHit(
             chunk_id="doc:1:1",
             doc_id="doc",
             page=1,
-            text="y" * 6000,
+            text="y" * 8000,
             score=0.5,
         )
         messages = build_messages("q", [long_hit], detailed=True)
 
         self.assertIn("Answer thoroughly", messages[0]["content"])
-        self.assertEqual(messages[1]["content"].count("y"), 3000)
+        self.assertEqual(messages[1]["content"].count("y"), 6000)
 
     def test_an_explicit_k_wins_over_the_detailed_default(self) -> None:
-        with mock.patch("src.answer.search", return_value=HITS) as search:
+        with mock.patch("src.answer.search_pages", return_value=HITS) as search:
             with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
                 ask("q", k=3, detailed=True)
 
         self.assertEqual(search.call_args.kwargs["k"], 3)
+
+    def test_the_prompt_gets_the_whole_page_not_just_the_matching_chunk(self) -> None:
+        index = SearchIndex(
+            np.array([[1.0, 0.0], [0.0, 1.0]]),
+            [
+                {
+                    "chunk_id": "doc:3:1",
+                    "doc_id": "doc",
+                    "page": 3,
+                    "ordinal": 1,
+                    "text": "first half of the list",
+                },
+                {
+                    "chunk_id": "doc:3:2",
+                    "doc_id": "doc",
+                    "page": 3,
+                    "ordinal": 2,
+                    "text": "second half of the list",
+                },
+            ],
+        )
+
+        with mock.patch("src.search.embed_texts", return_value=np.array([[0.0, 1.0]])):
+            with mock.patch("src.answer.ollama.chat", return_value="x [1]") as chat:
+                answer = ask("q", index=index)
+
+        prompt = chat.call_args.args[0][1]["content"]
+        self.assertIn("first half of the list", prompt)
+        self.assertIn("second half of the list", prompt)
+        self.assertEqual([source.page for source in answer.sources], [3])
+
+    def test_citation_markers_are_stripped_from_history(self) -> None:
+        self.assertEqual(strip_citations("A process is a program [1]."), "A process is a program .")
+
+    def test_history_is_labelled_as_context_and_kept_before_the_sources(self) -> None:
+        messages = build_messages(
+            "what about the blocked state?",
+            HITS,
+            history=[("what is a process?", "A running program [1].")],
+        )
+
+        user = messages[1]["content"]
+        self.assertIn("Previous conversation", user)
+        self.assertIn("what is a process?", user)
+        self.assertNotIn("A running program [1]", user)
+        self.assertLess(user.index("Previous conversation"), user.index("Sources:"))
+
+    def test_history_drops_the_oldest_turns_when_the_budget_is_short(self) -> None:
+        history = [
+            ("first question", "first answer " + "x" * 700),
+            ("second question", "second answer " + "y" * 700),
+        ]
+
+        text = format_history(history, max_chars=800)
+
+        self.assertIn("second question", text)
+        self.assertNotIn("first question", text)
+
+    def test_no_history_means_no_history_block(self) -> None:
+        messages = build_messages("q", HITS)
+
+        self.assertNotIn("Previous conversation", messages[1]["content"])
+
+    def test_ask_passes_the_document_scope_and_the_retrieval_query(self) -> None:
+        with mock.patch("src.answer.search_pages", return_value=HITS) as search:
+            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+                ask(
+                    "what about blocked?",
+                    retrieval="what states can a process be in? what about blocked?",
+                    doc_id="ostep-cpu-intro",
+                )
+
+        self.assertEqual(search.call_args.args[0], "what states can a process be in? what about blocked?")
+        self.assertEqual(search.call_args.kwargs["doc_id"], "ostep-cpu-intro")
 
 
 if __name__ == "__main__":

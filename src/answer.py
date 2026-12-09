@@ -1,10 +1,12 @@
-"""Answer a question from retrieved chunks, with the pages it used.
+"""Answer a question from retrieved pages, with the pages it used.
 
 Grounding rules, in order of importance
 ---------------------------------------
 1. The model sees only the numbered sources, never the whole PDF.
-2. It must cite a source number for a claim; the number maps to a page here,
-   so a page in the answer is never invented by the model.
+2. Retrieval ranks chunks, but the prompt carries whole pages: a list or table
+   is often split across chunks of one page, and a single excerpt can say
+   "see above" without the part that matters. A source number still maps to a
+   page here, so a page in the answer is never invented by the model.
 3. If the sources do not contain the answer it must say "Not in the documents."
    The refusal is checked here as well, so a model that adds a sentence after
    the phrase still produces the one deterministic string the UI and the
@@ -17,12 +19,19 @@ cost seconds and the sources already contain the facts.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from dataclasses import dataclass
 
 from src import ollama, settings
 from src.ollama import OllamaError
-from src.search import SearchError, SearchHit, SearchIndex, search
+from src.search import (
+    SearchError,
+    SearchHit,
+    SearchIndex,
+    search,
+    search_pages,
+)
 
 NOT_FOUND = "Not in the documents."
 
@@ -41,11 +50,18 @@ DETAILED_PROMPT = (
     "source that is relevant, not just the first."
 )
 
-# One chunk can be a whole table. The normal profile keeps five 1,500-char
-# excerpts in an 8k context; detailed mode widens both, but only on request.
-SOURCE_CHARS = 1500
-NORMAL_PROFILE = {"sources": 5, "source_chars": SOURCE_CHARS, "num_ctx": 8192}
-DETAILED_PROFILE = {"sources": 6, "source_chars": 3000, "num_ctx": 16384}
+# Sources are whole pages, so the cap is a page budget: the median page in the
+# corpus is ~2,500 characters and the 95th percentile ~4,700. Four thousand
+# keeps most pages intact; detailed mode fits the longest pages and a wider
+# context. A page longer than the cap is cut, never merged with another.
+PAGE_CHARS = 4000
+NORMAL_PROFILE = {"sources": 5, "source_chars": PAGE_CHARS, "num_ctx": 8192}
+DETAILED_PROFILE = {"sources": 6, "source_chars": 6000, "num_ctx": 16384}
+
+# A follow-up needs enough earlier text to resolve "it" or "the second one", not
+# a transcript. Older turns are dropped first when the budget runs out.
+HISTORY_CHARS = 1200
+_CITATION = re.compile(r"\[\d+\]")
 
 
 @dataclass(frozen=True)
@@ -69,7 +85,7 @@ class Answer:
         return self.text == NOT_FOUND
 
 
-def format_sources(hits: list[SearchHit], *, max_chars: int = SOURCE_CHARS) -> str:
+def format_sources(hits: list[SearchHit], *, max_chars: int = PAGE_CHARS) -> str:
     blocks = []
     for marker, hit in enumerate(hits, start=1):
         blocks.append(
@@ -78,12 +94,50 @@ def format_sources(hits: list[SearchHit], *, max_chars: int = SOURCE_CHARS) -> s
     return "\n\n".join(blocks)
 
 
+def strip_citations(text: str) -> str:
+    """Earlier answers' [n] markers point at that turn's sources, not this one's."""
+    return _CITATION.sub("", text).strip()
+
+
+def format_history(
+    history: list[tuple[str, str]] | None, *, max_chars: int = HISTORY_CHARS
+) -> str:
+    """Earlier turns as plain context, most recent kept when the budget is tight.
+
+    The markers are stripped because source numbers restart every turn: leaving
+    [1] in the history would point at a page that is no longer source 1.
+    """
+    if not history:
+        return ""
+
+    blocks = [
+        f"User: {question}\nAssistant: {strip_citations(text)}"
+        for question, text in history
+    ]
+    kept: list[str] = []
+    used = 0
+    for block in reversed(blocks):
+        if kept and used + len(block) > max_chars:
+            break
+        kept.append(block)
+        used += len(block)
+    if not kept:
+        return ""
+    kept.reverse()
+    return (
+        "Previous conversation (context only; not sources, do not cite):\n\n"
+        + "\n\n".join(kept)
+        + "\n\n"
+    )
+
+
 def build_messages(
     question: str,
     hits: list[SearchHit],
     *,
     max_chars: int | None = None,
     detailed: bool = False,
+    history: list[tuple[str, str]] | None = None,
 ) -> list[dict]:
     profile = DETAILED_PROFILE if detailed else NORMAL_PROFILE
     if max_chars is None:
@@ -93,7 +147,11 @@ def build_messages(
         {"role": "system", "content": system},
         {
             "role": "user",
-            "content": f"Sources:\n\n{format_sources(hits, max_chars=max_chars)}\n\nQuestion: {question}",
+            "content": (
+                format_history(history)
+                + f"Sources:\n\n{format_sources(hits, max_chars=max_chars)}"
+                + f"\n\nQuestion: {question}"
+            ),
         },
     ]
 
@@ -105,21 +163,30 @@ def ask(
     index: SearchIndex | None = None,
     hits: list[SearchHit] | None = None,
     detailed: bool = False,
+    doc_id: str | None = None,
+    retrieval: str | None = None,
+    history: list[tuple[str, str]] | None = None,
 ) -> Answer:
     """Retrieve, prompt, and return the reply with the pages behind it.
 
     ``detailed`` trades context and prompt words for a longer answer; it does
     not relax the grounding rules. An explicit ``k`` wins in either mode.
+    ``doc_id`` scopes retrieval to one PDF. ``retrieval`` is the query searched
+    for, when a caller has expanded an elliptical follow-up; the model still
+    sees ``question`` as asked. ``history`` is earlier (question, answer) turns,
+    for pronoun resolution only.
     """
     config = settings.load()
     model = config["answer_model"]
     profile = DETAILED_PROFILE if detailed else NORMAL_PROFILE
 
     if hits is None:
-        hits = search(
-            question,
+        # Rank with chunks, widen the winners to whole pages for the prompt.
+        hits = search_pages(
+            retrieval if retrieval is not None else question,
             k=k if k is not None else profile["sources"],
             index=index,
+            doc_id=doc_id,
         )
 
     if not hits:
@@ -131,6 +198,7 @@ def ask(
             hits,
             max_chars=profile["source_chars"],
             detailed=detailed,
+            history=history,
         ),
         model=model,
         base_url=config["base_url"],
@@ -162,18 +230,24 @@ def main(argv: list[str] | None = None) -> int:
         "-k",
         type=int,
         default=None,
-        help="sources to retrieve (default 5, or 6 with --detailed)",
+        help="pages to retrieve (default 5, or 6 with --detailed)",
     )
     parser.add_argument(
         "--detailed",
         action="store_true",
-        help="retrieve more sources, allow longer excerpts and ask for a thorough answer",
+        help="retrieve more pages, allow longer page text and ask for a thorough answer",
+    )
+    parser.add_argument(
+        "--doc",
+        help="only answer from this document id (see `python -m src.search --docs`)",
     )
     args = parser.parse_args(argv)
 
     question = " ".join(args.question)
     try:
-        answer = ask(question, k=args.k, detailed=args.detailed)
+        answer = ask(
+            question, k=args.k, detailed=args.detailed, doc_id=args.doc
+        )
     except (SearchError, OllamaError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

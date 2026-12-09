@@ -11,7 +11,15 @@ from unittest import mock
 import numpy as np
 
 from src import embed
-from src.search import SearchError, SearchIndex, load_index, search
+from src.search import (
+    SearchError,
+    SearchHit,
+    SearchIndex,
+    expand_pages,
+    load_index,
+    search,
+    search_pages,
+)
 
 
 def write_chunks(path: Path, records: list[dict]) -> Path:
@@ -127,6 +135,44 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(hits[0].page, 2)
         self.assertEqual(hits[0].chunk_id, "doc:2:1")
 
+    def test_question_gets_the_query_prefix_for_nomic_only(self) -> None:
+        index = SearchIndex(np.array([[1.0, 0.0]]), [record("doc:1:1", 1, "a")])
+
+        with mock.patch(
+            "src.search.embed_texts", return_value=np.array([[1.0, 0.0]])
+        ) as model:
+            search("  what is a process? ", index=index, k=1, model="nomic-embed-text")
+            search("what is a process?", index=index, k=1, model="another-embedder")
+
+        self.assertEqual(model.call_args_list[0].args[0], ["search_query: what is a process?"])
+        self.assertEqual(model.call_args_list[1].args[0], ["what is a process?"])
+
+    def test_an_index_built_without_the_document_prefix_is_refused(self) -> None:
+        write_chunks(self.chunks / "abc123.jsonl", [record("doc:1:1", 1, "a")])
+        embed.write_index(
+            self.vectors / "abc123.npz",
+            chunk_ids=["doc:1:1"],
+            vectors=np.ones((1, 2), dtype=np.float32),
+            model="nomic-embed-text",
+            chunks_sha256="hash",
+        )  # the old index: right model, no document prefix
+
+        with self.assertRaises(SearchError) as caught:
+            load_index(self.vectors, self.chunks)
+        self.assertIn("src.embed --build", str(caught.exception))
+
+    def test_an_index_built_with_the_document_prefix_loads(self) -> None:
+        write_chunks(self.chunks / "abc123.jsonl", [record("doc:1:1", 1, "a")])
+        embed.write_index(
+            self.vectors / "abc123.npz",
+            chunk_ids=["doc:1:1"],
+            vectors=np.ones((1, 2), dtype=np.float32),
+            model="nomic-embed-text",
+            chunks_sha256="hash",
+            doc_prefix="search_document: ",
+        )
+        self.assertEqual(len(load_index(self.vectors, self.chunks)), 1)
+
     def test_empty_question_is_rejected(self) -> None:
         with self.assertRaises(SearchError):
             search("   ")
@@ -135,6 +181,114 @@ class SearchTest(unittest.TestCase):
         index = SearchIndex(np.ones((1, 2)), [record("doc:1:1", 1, "a")])
         with self.assertRaises(SearchError):
             index.search_vector(np.zeros(2))
+
+
+def hit(chunk_id: str, page: int, text: str, score: float) -> SearchHit:
+    return SearchHit(
+        chunk_id=chunk_id,
+        doc_id=chunk_id.partition(":")[0],
+        page=page,
+        text=text,
+        score=score,
+    )
+
+
+class PageExpansionTest(unittest.TestCase):
+    """Chunk ranking, page context: the small-to-big step between them."""
+
+    def setUp(self) -> None:
+        self.records = [
+            record("doc:5:1", 5, "first part,"),
+            record("doc:5:2", 5, "second part."),
+            record("doc:9:1", 9, "a different page"),
+        ]
+        self.index = SearchIndex(np.ones((3, 2)), self.records)
+
+    def test_a_hit_is_expanded_to_every_chunk_on_its_page(self) -> None:
+        pages = expand_pages([hit("doc:5:2", 5, "second part.", 0.7)], self.index)
+
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0].text, "first part,\nsecond part.")
+        self.assertEqual(pages[0].page, 5)
+
+    def test_the_best_chunk_on_a_page_is_kept_as_provenance(self) -> None:
+        pages = expand_pages([hit("doc:5:2", 5, "second part.", 0.7)], self.index)
+
+        self.assertEqual(pages[0].chunk_id, "doc:5:2")
+        self.assertAlmostEqual(pages[0].score, 0.7, places=5)
+
+    def test_repeat_hits_on_one_page_cost_one_source(self) -> None:
+        hits = [
+            hit("doc:5:1", 5, "first part,", 0.9),
+            hit("doc:5:2", 5, "second part.", 0.8),
+            hit("doc:9:1", 9, "a different page", 0.7),
+        ]
+        pages = expand_pages(hits, self.index)
+
+        self.assertEqual([page.page for page in pages], [5, 9])
+        self.assertAlmostEqual(pages[0].score, 0.9, places=5)
+
+    def test_the_limit_counts_pages_not_chunks(self) -> None:
+        hits = [
+            hit("doc:5:1", 5, "first part,", 0.9),
+            hit("doc:5:2", 5, "second part.", 0.8),
+            hit("doc:9:1", 9, "a different page", 0.7),
+        ]
+
+        self.assertEqual([page.page for page in expand_pages(hits, self.index, limit=1)], [5])
+
+    def test_search_pages_ranks_chunks_then_widens_the_winners(self) -> None:
+        index = SearchIndex(
+            np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]]), self.records
+        )
+
+        with mock.patch("src.search.embed_texts", return_value=np.array([[0.0, 5.0]])):
+            pages = search_pages("anything", k=1, index=index)
+
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0].page, 5)
+        self.assertEqual(pages[0].text, "first part,\nsecond part.")
+
+
+class DocumentScopeTest(unittest.TestCase):
+    """`--doc` is a submatrix multiply: only that document's rows are ranked."""
+
+    def setUp(self) -> None:
+        self.index = SearchIndex(
+            np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]]),
+            [
+                record("alpha:1:1", 1, "alpha page"),
+                record("alpha:2:1", 2, "alpha page two"),
+                record("beta:1:1", 1, "beta page"),
+            ],
+        )
+
+    def test_documents_are_listed_sorted(self) -> None:
+        self.assertEqual(self.index.documents(), ["alpha", "beta"])
+
+    def test_a_scoped_query_returns_only_that_document(self) -> None:
+        hits = self.index.search_vector(np.array([1.0, 0.0]), k=5, doc_id="beta")
+
+        self.assertEqual([hit.doc_id for hit in hits], ["beta"])
+
+    def test_a_scoped_query_ranks_within_the_document(self) -> None:
+        hits = self.index.search_vector(np.array([1.0, 0.0]), k=1, doc_id="alpha")
+
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].doc_id, "alpha")
+
+    def test_an_unknown_document_names_the_known_ones(self) -> None:
+        with self.assertRaises(SearchError) as caught:
+            self.index.search_vector(np.array([1.0, 0.0]), doc_id="gamma")
+
+        self.assertIn("gamma", str(caught.exception))
+        self.assertIn("alpha, beta", str(caught.exception))
+
+    def test_search_passes_the_document_filter_through(self) -> None:
+        with mock.patch("src.search.embed_texts", return_value=np.array([[1.0, 0.0]])):
+            hits = search("anything", index=self.index, k=1, doc_id="beta")
+
+        self.assertEqual([hit.doc_id for hit in hits], ["beta"])
 
 
 if __name__ == "__main__":

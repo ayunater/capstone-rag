@@ -1,6 +1,7 @@
 # Capstone: Multimodal RAG Assistant (PDF only)
 
-Ask a question, get an answer grounded in your own PDFs, with the cited page shown next to it.
+Ask a question — or a follow-up — and get an answer grounded in your own PDFs, with the
+cited page shown next to it. Chat with all documents or one PDF, and add your own file.
 Text retrieval first, page-image retrieval (ColSmol) added later as a second retriever.
 
 **Scope:** PDFs with a text layer. A scanned or image-only PDF is detected and reported, but
@@ -56,7 +57,7 @@ Code folders are added with the task that needs them, not before.
 
 Eight free documents: OSTEP chapters 4, 5, 18 and 26, Lessons In Electric Circuits
 volumes I and IV, Computer Networks: A Systems Approach v6.1, and the RP2040 datasheet
-(91 of its 615 pages). 1,712 indexed pages, 5,997 chunks.
+(91 of its 615 pages). 1,712 indexed pages, 5,988 chunks.
 
 `data/sources.json` is the manifest that decides what gets indexed, including optional
 page ranges; `docs/pdf-list.md` is the bibliography (title, source, licence, page count).
@@ -164,23 +165,25 @@ Behaviour that matters: saves are atomic (temp file, then replace), keys a newer
 
 The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, same fix.
 
-## Tests (8 Dec)
+## Tests (8–9 Dec)
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-60 tests, about 0.8 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+100 tests, about 1 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
-| `tests/test_loader.py` | page count and numbering, scanned-page detection, stable `doc_id`, content hash, missing/non-PDF/password errors, text cleanup |
+| `tests/test_loader.py` | page count and numbering, scanned-page detection, stable `doc_id`, content hash, missing/non-PDF/password errors, text cleanup, ligature folding, hyphen join with an indented next line, real dashes left alone |
 | `tests/test_chunker.py` | no chunk mixes pages, a short page stays its own chunk, chunk ids, header/footer removal, stub folding, table page intact, page-range parsing, hash-named index path |
 | `tests/test_paths.py` | home override, Windows and Linux defaults, project-relative index |
 | `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
-| `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split |
-| `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query |
-| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-source truncation, detailed-mode budgets and explicit `-k` |
+| `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
+| `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message |
+| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-page truncation, whole-page expansion before prompting, detailed-mode budgets and explicit `-k`, history block ordering and citation stripping, document scope and retrieval query forwarded |
+| `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
+| `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 
 ## What is verified (and what is not)
@@ -188,11 +191,13 @@ python -m unittest discover -s tests -v
 | Area | Verified | Not verified |
 | --- | --- | --- |
 | Loader | 8 corpus PDFs and generated test PDFs; Windows 11, Python 3.14 | real password-protected PDFs; files above 1 GB |
-| Chunker | 5,997 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
+| Chunker | 5,988 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
-| Embeddings | 5,997 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
-| Search | 5 recorded questions, top-1 hit on the expected page; ranking over 5,997 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
-| Answers | 4 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode | hallucination rate; long answers; other models; page numbers the model writes in prose |
+| Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
+| Search | 5 recorded questions, top-1 hit on the expected page; ranking over 5,988 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
+| Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
+| Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
+| Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -208,25 +213,25 @@ Measured on this machine (Windows 11, Ollama on Vulkan GPU, `nomic-embed-text`, 
 
 | Metric | Value |
 | --- | --- |
-| Vectors | 5,997, one per chunk |
+| Vectors | 5,988, one per chunk |
 | Dimensions | 768 |
 | Vector files | 8 `.npz`, 18.9 MB |
-| Build time | about 2.7 minutes for the full corpus (103 s for the last 3,675 chunks) |
+| Build time | about 2.7 minutes for the full corpus (165 s for all 5,988 chunks) |
 | Second run | 0 built, 8 cached, 0.0 s |
 
 Rules that make the cache trustworthy:
 
-- `index/vectors/<sha[:12]>.npz` holds `vectors` (float32, N x 768), `chunk_ids`, `model`, `chunks_sha256` and `built_at`. `chunk_ids` join back to the JSONL; the chunk-file hash and model name decide "cached" versus "rebuild".
+- `index/vectors/<sha[:12]>.npz` holds `vectors` (float32, N x 768), `chunk_ids`, `model`, `chunks_sha256`, `doc_prefix` and `built_at`. `chunk_ids` join back to the JSONL; the chunk-file hash, model name and document prefix decide "cached" versus "rebuild".
 - Change the chunker and the chunk file's hash changes, so the vectors rebuild. Change `embed_model` and they rebuild too. Vectors from two different models are never mixed.
 - Writes are atomic (`.tmp.npz`, then replace), so an interrupted build leaves the previous index intact.
 - A batch is retried up to three times on a transport error, then split in half if the server rejects its size. That exists because the first full build lost Ollama's Vulkan runner mid-request (`device lost`): one batch failed, that file was not written, and the rerun resumed from the five cached files.
 
-Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,997 vectors puts OSTEP page 10 first (0.785) and page 1 second - the pages that define the process abstraction.
+Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,988 vectors puts OSTEP page 10 first (0.794) and page 1 second - the pages that define the process abstraction.
 
 ## Day 5 - done (8 Dec, planned 11 Dec)
 
 `src/search.py` embeds one question, multiplies it against the saved matrix, and returns the
-top chunks with document and page. No vector database: 5,997 × 768 floats is 18.9 MB, and one
+top chunks with document and page. No vector database: 5,988 × 768 floats is 18.9 MB, and one
 `matrix @ query` takes milliseconds, so Chroma or FAISS would add an install and a service
 without making anything faster.
 
@@ -239,11 +244,14 @@ the search, so this is a smoke test, not a blind evaluation:
 
 | Question | Expected page | Top hit | Cosine |
 | --- | --- | --- | --- |
-| What is the difference between a process and a program? | OSTEP ch. 4, p10 or p1 | p10 | 0.785 |
-| What states can a process be in? | ch. 4, p5–p8 | p8 | 0.760 |
-| What is the difference between time sharing and space sharing? | ch. 4, p2 | p2 | 0.844 |
-| How does the operating system create a process? | ch. 4, p4–p5 | p4 | 0.764 |
-| Which registers set the output level of a GPIO pin? | RP2040 datasheet p30 | p30 | 0.819 |
+| What is the difference between a process and a program? | OSTEP ch. 4, p10 or p1 | p10 | 0.794 |
+| What states can a process be in? | ch. 4, p5–p8 | p5 | 0.775 |
+| What is the difference between time sharing and space sharing? | ch. 4, p2 | p2 | 0.873 |
+| How does the operating system create a process? | ch. 4, p4–p5 | p4 | 0.830 |
+| Which registers set the output level of a GPIO pin? | RP2040 datasheet p30 | p30 | 0.844 |
+
+Scores re-measured on 9 Dec after the task-prefix rebuild; all five still put the expected
+page at rank 1.
 
 5 of 5 top hits land on the expected page, against a done-when of 3 of 5. Two caveats for the
 report: the questions and pages were written by the same person who tuned the chunker, and
@@ -252,8 +260,8 @@ five questions cannot measure retrieval quality. That is what the 25–30 tagged
 
 ## Day 6 - done (8 Dec, planned 12 Dec)
 
-`src/answer.py` retrieves five chunks, numbers them `[1]`–`[5]` with document and page, and
-gives the model only those sources:
+`src/answer.py` retrieves five chunks, expands each to its whole page, numbers the pages
+`[1]`–`[5]` with document and page, and gives the model only those sources:
 
 ```bash
 python -m src.answer "How does the operating system create a process?"
@@ -265,15 +273,40 @@ Measured on the installed 4B model:
   `[2]` and `[4]`, with the sources listed as OSTEP pp. 4, 1, 10, 5 and 8.
 - "Which registers set the output level of a GPIO pin?" – `GPIO_OUT` and `GPIO_HI_OUT`,
   from datasheet p30, with the p48 read-back note from a second source.
-- "What is the capital of France?" – `Not in the documents.`, even though five chunks were
+- "What is the capital of France?" – `Not in the documents.`, even though five sources were
   retrieved and scored 0.44–0.46. Retrieval always returns *something*; the refusal comes
   from the prompt and from a check that maps any reply containing the refusal phrase back to
   one exact string.
 
 Two prompt details are deliberate. Thinking is disabled (`think: false`): with it on, a
-one-word reply took 18.6 s; with it off, 0.6 s warm. And each source is capped at 1,500
-characters in an 8k context, because a table chunk can be 3,200 characters and five of them
-would crowd out the question.
+one-word reply took 18.6 s; with it off, 0.6 s warm. And each source is a whole page capped
+at 4,000 characters in an 8k context. Pages, not chunks, because the first version answered
+from the five retrieved ~800-character excerpts and failed a question whose answer was split
+across two chunks of one page (see below).
+
+### Small-to-big: rank chunks, answer from the page
+
+The failure was reproducible, not a one-off. "explain the osi model with all of the steps
+listed" refused twice in a row, even though page 33 of `cn-systems-approach` names all seven
+layers. Chunk-level trace:
+
+| Signal | Value |
+| --- | --- |
+| Chunks retrieved | p32 caption, p31, p33 (`33:4`, about the Internet architecture) |
+| Chunk with the layer list (`33:2`) | rank 441 of 5,988 |
+| Answer | `Not in the documents.` |
+
+The chunk that ranked was on the right page but held the wrong paragraphs, and the chunk
+that held the list never entered the top five. Fix: rank chunks, then put every chunk of the
+winning pages in the prompt. Measured after the change:
+
+| Question | Chunk-level prompt | Page-level prompt |
+| --- | --- | --- |
+| OSI model, all steps | `Not in the documents.` | application, presentation, session, transport, network, data link, physical |
+| Steps in process execution | `Not in the documents.` | load, allocate, initialise, start at `main()`, running/ready/blocked, exit |
+
+The same page expansion also shrinks the prompt: five chunks on three pages become three
+sources, not five copies of the same page.
 
 `--detailed` is the opt-in profile, so a long answer does not require writing "answer
 thoroughly" into the question:
@@ -282,7 +315,7 @@ thoroughly" into the question:
 python -m src.answer --detailed "How does fork return different values in parent and child?"
 ```
 
-It retrieves six sources, allows 3,000 characters per source, uses a 16k context and adds one
+It retrieves six pages, allows 6,000 characters per page, uses a 16k context and adds one
 instruction to answer thoroughly with examples. The grounding rules and refusal sentence are
 unchanged, and an explicit `-k` still wins. Measured on the fork question: normal mode gave
 three sentences from p3; detailed mode gave the numbered parent/child explanation, quoted the
@@ -294,6 +327,68 @@ sentences, but a 4B model can still add a wrong one; the app's citation list doe
 on it.
 
 This completes the week-1 pipeline, tagged `v0.1`.
+
+## Retrieval fixes - done (9 Dec)
+
+A wrong answer to "expain me the complete process state and demonstrate it using a accii
+diagram" started a trace of the retrieval path. Pages 5 and 6 of `ostep-cpu-intro` were
+indexed, but the top five sources were TCP connection-state pages, a datasheet page and a
+digital-logic page. Three defects were found by reading the code and the saved chunks:
+
+| Fix | Why it mattered | Evidence |
+| --- | --- | --- |
+| Task prefixes for `nomic-embed-text` | The model is trained with `search_document: ` on stored text and `search_query: ` on questions; Ollama adds neither, so both sides were embedded "wrong" | 8 vector files now store `doc_prefix`; a prefix mismatch is refused, not silently searched |
+| Ligature folding | PDFs store `ﬁ`/`ﬂ` as single characters; 3,278 of 5,997 chunks contained them, and a typed `fi` does not match | ligature chunks 3,278 → 0 after rebuild |
+| Hyphen join with indentation | `(\w)-\n(\w)` missed `mem-\n     ory`; 255 chunks had a word cut in half | indented hyphen breaks 255 → 0 after rebuild |
+| Cache identity includes the prefix | Prefixes change the vectors but not the chunk bytes, so old vectors would be reported as cached and searched with a prefixed question | a legacy file without `doc_prefix` reads as empty and rebuilds |
+
+Rebuild after the loader change: **5,988 chunks** (was 5,997; the hyphen join merged a few),
+**5,988 vectors of 768 dimensions, 18.9 MB, 165 s for all eight files**. The five draft
+questions still put the expected page at rank 1, so the prefix change did not regress them,
+and the OSI list chunk moved from rank 932 to 441.
+
+What the fixes did **not** solve, and this is the useful result:
+
+- The typo-heavy diagram question still retrieves TCP states first. After the rebuild,
+  OSTEP pp. 5 and 6 rank 29 and 41 of 5,988 for that exact wording, so page expansion never
+  sees them and the answer is confidently about the wrong "state".
+- The same question with the typo and the "ascii diagram" instruction removed —
+  "explain the complete process state" — ranks p5 first and p6 fifth, and the answer lists
+  running, ready and blocked with citations to pp. 5, 9, 8 and 6.
+
+So the remaining failure is query wording, not text quality: "state" plus "diagram" pulls
+toward three other documents. That belongs to query handling and the tagged evaluation, not
+to another embedding tweak. Recording it here rather than deleting the question is the point.
+
+## Chat and your own PDFs - done (9 Dec)
+
+Two product features became real, both on the same retrieval path:
+
+**A conversation.** `python -m src.chat` keeps the last three turns in the prompt
+(citations stripped, because source numbers restart each turn) and, when a question starts
+like a continuation ("what about blocked?"), prepends the previous question for retrieval
+only; the model still sees the question as typed. Retrieval itself stays stateless, so each
+answer's source list is still built from that turn's search. Measured on `ostep-cpu-intro`:
+"What states can a process be in?" then "what about blocked?" answered from pp. 5, 6, 8 and
+10, with the follow-up retrieving p6 first.
+
+**One document at a time.** `--doc <id>` restricts the cosine search to one PDF's rows.
+`python -m src.search --docs` lists the ids. Measured: "which registers set the output level
+of a GPIO pin" with `--doc rp2040-datasheet` returned only datasheet pages (p30, p48, p51).
+
+**Your own PDF.** `python -m src.library add paper.pdf` chunks and embeds the file with the
+same hash cache as the corpus, then records its source path in `index/library.json`. It
+refuses a second PDF that would reuse an existing document id (two files with one id would
+merge silently in search) and refuses a file with no text layer.
+`python -m src.library list` / `remove` manage imported documents; the curated corpus is
+changed only through `data/sources.json`. End-to-end check: a three-page PDF was added,
+asked (`--doc`, answer cited its p1 at 0.882) and removed in one session.
+
+```bash
+python -m src.chat                                # all documents
+python -m src.chat --doc ostep-cpu-intro          # one PDF
+python -m src.library add "C:\path\to\paper.pdf"
+```
 
 ## Next
 

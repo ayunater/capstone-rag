@@ -20,34 +20,37 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | --- | --- | --- |
 | Load | PyMuPDF reads each page, keeps page number, size, image count | done |
 | Chunk | cuts text into 800-char pieces that never cross a page | done |
-| Embed | `nomic-embed-text` via Ollama, 768-dim, cached on disk | done |
-| Retrieve | top-k by cosine similarity, returns chunks with pages | done |
-| Answer | 4B model writes the reply from retrieved text, cites pages | done |
+| Embed | `nomic-embed-text` via Ollama, 768-dim, with the model's task prefixes, cached on disk | done |
+| Retrieve | top-k by cosine similarity over chunks, then expand the winning chunks to whole pages | done |
+| Answer | 4B model writes the reply from the retrieved pages, cites pages | done |
 
-The backend is plain functions (`ask(question)` returns answer + sources); the UI is a thin
-layer on top, added at the end of December.
+The backend is plain functions (`ask(question)` returns answer + sources); `src.chat` wraps
+that in a session, and `src.library` adds a PDF to the same index. The UI is a thin layer on
+top, added at the end of December.
 
 ## 2. What is built
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/loader.py` | 200 | PDF → `Document` with `Page` objects, each carrying its 1-based page number |
+| `src/loader.py` | 217 | PDF → `Document` with `Page` objects, each carrying its 1-based page number; folds ligatures and rejoins hyphenated line breaks |
 | `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
 | `src/corpus.py` | 105 | reads the corpus manifest, warns on pages with no text, builds all chunk files |
 | `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
 | `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
-| `src/embed.py` | 365 | chunks → 768-d vectors through Ollama, cached by chunk hash and model |
+| `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
 | `src/ollama.py` | 88 | one HTTP client for embedding and chat; maps transport drops to a retryable error |
-| `src/search.py` | 172 | question → top-k cosine hits with document and page |
-| `src/answer.py` | 195 | retrieved chunks → numbered prompt → answer with cited pages; `--detailed` widens the budget |
-| `tests/` | 11 files | 60 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, search and answer |
+| `src/search.py` | 291 | question → top-k cosine hits with the query prefix, optional single-document scope, then expand the winning chunks to whole pages |
+| `src/answer.py` | 269 | retrieved pages → numbered prompt → answer with cited pages; optional history and document scope; `--detailed` widens the budget |
+| `src/chat.py` | 158 | a terminal conversation: follow-up retrieval, last three turns, `/sources`, `/exit` |
+| `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
+| `tests/` | 13 files | 100 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, answer, chat and library |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
-Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,997 chunks**,
-5.5 MB of chunk JSON, and **5,997 vectors of 768 dimensions, 18.9 MB of `.npz`**.
+Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
+5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Ten decisions, and the reason for each
+## 3. Fifteen decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -97,14 +100,14 @@ temporary file, so a crash mid-build cannot leave a half-written matrix that lat
 valid.
 
 **h. Search is a matrix multiply, not a vector database.**
-5,997 vectors of 768 float32 values is 18.9 MB: one array. A top-5 query is one
+5,988 vectors of 768 float32 values is 18.9 MB: one array. A top-5 query is one
 `matrix @ query` plus an `argpartition`, a few milliseconds. Chroma or FAISS would add an
 install, a service and a failure mode without making this faster; they become reasonable if
 the corpus grows by an order of magnitude. Loading the vectors takes under a second, so the
 app does not pay an embedding cost at startup.
 
-**i. The model sees numbered retrieved sources, never the corpus.**
-Each answer gets at most five chunks, each labelled with its document and page. Citations
+**i. The model sees numbered retrieved pages, never the corpus.**
+Each answer gets at most five pages, each labelled with its document and page. Citations
 are markers (`[1]`), and the source list shown to the user is built from the retrieved
 records, not parsed from the model's prose, so a displayed page is always a real page. The
 prompt also forbids outside knowledge and requires an exact refusal sentence; the code
@@ -112,13 +115,69 @@ normalises any reply containing that sentence to one string, because "the model 
 the prompt" is not a guarantee an evaluation can score.
 
 **j. Embeddings are built locally and only once.**
-5,997 chunks is roughly 5.5 MB of text, about 1.2 million tokens per full rebuild. Sending
+5,988 chunks is roughly 5.5 MB of text, about 1.2 million tokens per full rebuild. Sending
 that to a hosted embedding API would be a recurring bill and would move the corpus off the
 machine; local Ollama does it in about three minutes, and the cache means it happens only
 when the chunker or the model changes. The answer model is local by default for the same
-reason: per question, only the question and five chunks (under 8,000 characters) leave the
+reason: per question, only the question and five pages (under 20,000 characters) leave the
 program, and they do not leave the machine. The `base_url` setting leaves room for a hosted
 endpoint later, as an option rather than a dependency.
+
+**k. Rank with chunks, answer from the page.**
+An 800-character chunk matches the size of a question, so it ranks well, but an answer
+often spans several chunks of one page: a list, a table, a numbered procedure. Two real
+questions refused because the chunk that ranked was on the right page and the chunk that
+held the answer did not make the top five. The fix is small-to-big retrieval: search ranks
+chunks, then every chunk of each winning page goes into the prompt, with the marker still
+pointing at that page. A page is capped at 4,000 characters (6,000 with `--detailed`), so
+five pages fit an 8k context. Duplicate hits on one page cost one source, not five. This
+also keeps citations correct: a marker means a whole page, not a fragment of one.
+
+**l. Text is embedded with the model's task prefixes, and the cache records which prefix.**
+`nomic-embed-text` is trained with `search_document: ` in front of stored text and
+`search_query: ` in front of a question. Ollama sends text unchanged, so the first build
+embedded both sides without the prefixes they expect. `query_prefix()` and
+`document_prefix()` apply them only for that model family, so changing `embed_model` does
+not inherit a prefix the new model never saw. Because the prefix changes the vectors but not
+the chunk bytes, the `.npz` now stores `doc_prefix`, a cache hit requires it to match, and
+`load_index()` refuses an index whose prefix belongs to a different model. Without that, the
+old vectors would have been reported as cached and then searched with prefixed questions —
+a silent mismatch that looks like "the fixes changed nothing".
+
+**m. Extraction noise is normalised before chunking: ligatures and hyphenated line breaks.**
+PDFs store `ﬁ`, `ﬂ`, `ﬀ` as single characters; 3,278 of 5,997 chunks contained at least one,
+and a typed `fi` embeds differently. Only the ligature block is folded — NFKC would also
+rewrite `mm²` and similar technical notation. Separately, the old hyphen join required the
+next line to start immediately, so an indented `mem-\n     ory` stayed split in 255 chunks;
+allowing leading spaces and tabs fixed it while leaving `well-known` and list items such as
+`- two` alone. Measured after the rebuild: ligature chunks 0, indented hyphen breaks 0.
+Both fixes are text-normalisation, not retrieval tricks: they make the stored text look like
+the text a person types.
+
+**n. A document scope is a row selection, not a second index.**
+`--doc <id>` searches only that PDF's rows of the matrix. The document id is already in every
+chunk record, so scoping needs no extra file, no metadata store and no re-embedding; it is
+`self.vectors[rows] @ query` over the rows whose `doc_id` matches. An unknown id is an error
+that lists the ids that do exist, instead of an empty result that looks like "not in the
+documents". This is what makes "chat with this one PDF" a flag rather than a product fork.
+
+**o. A conversation is history in the prompt plus a deterministic follow-up rule.**
+Retrieval stays stateless: every turn searches for its own question. Two things make a
+conversation work without paying for a query-rewrite model call. First, when a question
+opens like a continuation ("and", "what about", "why"), the previous question is prepended
+for retrieval only. Second, the last three turns are added to the prompt as context, with
+their citation markers stripped: source numbers restart every turn, so an old `[1]` would
+point at a different page. The heuristic is deliberately small and testable; a model-written
+rewrite is the upgrade if the tagged set shows it is needed.
+
+**p. User PDFs live in a registry, not in the curated corpus manifest.**
+`data/sources.json` describes the eight documents the report is about, so adding a user's
+file there would make the report's data change every time someone imports a PDF.
+`src/library.py` writes `index/library.json` instead, with the source path, hash, page range
+and chunk count. Chunks and vectors still use the same hash-named cache, so an imported PDF
+is cached, scoped and searched exactly like a corpus document. The registry also makes
+`remove` safe: it refuses ids it did not add, so deleting an import cannot silently delete a
+corpus chapter.
 
 ## 4. What was carried over from Readora
 
@@ -129,7 +188,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 60 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 100 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -169,6 +228,27 @@ copying its structure would add folders without adding function.
    empty placeholder from 7 Dec, so choosing `qwen3.5:4b` failed the suite until the expected
    default was updated. That is the test doing its job: it records a decision, and changing
    the decision has to be deliberate.
+9. **Chunk-level retrieval lost a list that sat on one page.** "Explain the OSI model with
+   all of the steps listed" refused twice. Page 33 of the networking textbook names all
+   seven layers, and page 33 was retrieved, but the chunk that entered the top five was
+   about the Internet architecture; the chunk holding the list ranked 441 of 5,988. Tracing
+   each stage — is it in the corpus, was the page retrieved, what exactly was in the prompt
+   — put the fault in the context builder, not the model or the question. Answering from the
+   whole page fixed it, and the same change fixed "list all the steps a process goes
+   through". This is the strongest evaluation finding so far because it was found by asking
+   naturally, reproduced, traced, fixed, and re-asked.
+10. **Clean text did not fix a badly worded question, and that is the finding.** After the
+    prefix, ligature and hyphen fixes (76 tests at that point), the exact failing question — "expain me the
+    complete process state and demonstrate it using a accii diagram" — still retrieves TCP
+    connection states first. OSTEP pp. 5 and 6 sit at ranks 29 and 41 of 5,988, outside the
+    page-expansion window. Removing the typos and the "ascii diagram" instruction
+    ("explain the complete process state") puts p5 at rank 1 and p6 at rank 5, and the answer
+    is correct. So the remaining defect is query wording, not chunk text: "state" plus
+    "diagram" is a strong signal for the networking and digital-logic documents. This is
+    recorded as a known failure and belongs to the tagged evaluation and query handling
+    (for example, routing diagram requests to the image path), not to another embedding
+    tweak. The five draft questions all still put the expected page at rank 1 after the
+    rebuild, so the fixes did not regress the normal case.
 
 ## 6. Corpus and licensing
 
@@ -193,6 +273,7 @@ the repo still records exactly what the index was built from.
 | 10 Dec | text embedder, index cached to disk | done (8 Dec) |
 | 11 Dec | search top chunks; 5 draft questions | done (8 Dec), 5 of 5 top-1 |
 | 12 Dec | answer with citations, refusal, tag v0.1 | done (8 Dec) |
+| 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; chat context, per-PDF scope, user PDF import | done |
 
 Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, the embedder on
 8 Dec rather than 10 Dec, and search plus answers on 8 Dec rather than 12 Dec. The freed
@@ -206,18 +287,32 @@ block.
   hits landed on the expected page. Those questions were written after reading the corpus,
   so they are a smoke test, not a blind benchmark; the 25–30 tagged questions on 19 Dec are
   the real measurement.
-- Answer quality is not measured either. Three questions were run end to end: two answered
-  with citations, one refused. There is no hallucination rate yet, and a 4B model can
+- Ranking is sensitive to wording. The exact question that started the 9 Dec investigation
+  still fails: "state" plus "diagram" pulls TCP connection states and a digital-logic state
+  machine above OSTEP pp. 5–6, which rank 29 and 41. Cleaned wording puts p5 first. This is
+  a documented failure, not a fixed one; query handling (stripping "draw a diagram", routing
+  diagram requests to the image path) is the likely next move.
+- The conversation rule is a keyword heuristic, not a language model deciding what "it"
+  means. It was measured on one two-turn session; a follow-up that starts with a pronoun but
+  no continuation word ("it?") can still retrieve the wrong pages. The history block helps
+  the answer but cannot fix retrieval on its own.
+- Importing a user PDF is synchronous. A few pages take seconds; a 500-page scan of text
+  takes minutes with no progress bar in the CLI and no cancel. The UI needs the worker thread
+  before this is pleasant, and scanned PDFs are still refused rather than OCR'd.
+- Answer quality is not measured either. Nine questions have been run end to end: seven
+  answered with citations, one refused, one answered confidently about the wrong document
+  (the typo/diagram case above). There is no hallucination rate yet, and a 4B model can
   misread a source or write a wrong page number in prose; the citation list itself comes
   from retrieval, not from the generated text.
-- Answers use five sources in an 8k context, each capped at 1,500 characters by default;
-  `--detailed` raises that to six sources, 3,000 characters and 16k on request. A question
-  that needs a long comparison across documents may still lose the part that did not fit.
+- Answers use five pages in an 8k context, each capped at 4,000 characters by default;
+  `--detailed` raises that to six pages, 6,000 characters and 16k on request. A question
+  that needs a long comparison across documents may still lose the part that did not fit,
+  and a page longer than the cap is cut.
 - Embedding was built with Ollama on the Vulkan GPU. A CPU-only machine should work through
   the same HTTP API but has not been timed here; retries cover transport drops, not a GPU
   driver that keeps crashing.
-- The vector cache is tied to `nomic-embed-text`. Changing the embedding model rebuilds all
-  5,997 vectors, about three minutes on this machine.
+- The vector cache is tied to `nomic-embed-text`, its task prefix and the chunk file. Changing
+  any of them rebuilds all 5,988 vectors, 165 s on this machine.
 - Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
   split table pages at register headings instead of by size.
 - Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
@@ -240,7 +335,7 @@ Context limits, cost, and no page-level grounding. Retrieval also lets a 4B loca
 answer from three pages instead of 600.
 
 **Why run the models locally instead of calling an API?**
-Embedding the corpus is 5,997 chunks, about 1.2 million tokens per rebuild. A hosted
+Embedding the corpus is 5,988 chunks, about 1.2 million tokens per rebuild. A hosted
 embedding API would charge for that every time the chunker changes and would mean sending
 the corpus out. Local Ollama does it in about three minutes, once, and caches the result.
 Per question, only the question and five retrieved chunks are sent to the answer model, and
@@ -248,7 +343,7 @@ by default those stay on the machine too. A hosted endpoint is still possible th
 `base_url`, as an option rather than a dependency.
 
 **Why not use a vector database (Chroma, FAISS)?**
-The whole index is 5,997 × 768 floats, 18.9 MB, and one matrix multiply finds the top five in
+The whole index is 5,988 × 768 floats, 18.9 MB, and one matrix multiply finds the top five in
 milliseconds. A database adds an install, a background service and a failure mode without
 making this faster; the vectors would still be built the same way. Revisit if the corpus
 grows by an order of magnitude.
@@ -276,6 +371,18 @@ cheap and precise; images are added for tables and figures.
 25–30 questions with a known page and a tag (`text`, `table`, `figure`, `not-in-docs`),
 five never used for tuning, scored before and after each change, per tag.
 
+**How does a conversation keep context without an extra model call?**
+Two small pieces. A follow-up rule ("and…", "what about…") prepends the previous question
+for retrieval, and the last three turns go into the prompt as plain context with their
+citation markers stripped. Retrieval stays per-turn, so every source list still comes from
+that turn's search; nothing old can be cited by accident.
+
+**How does "chat with this PDF" work?**
+The document id is already in every chunk record, so `--doc` ranks only that PDF's rows of
+the matrix — no second index and no re-embedding. `python -m src.library add` puts a user's
+PDF into the same hash-named cache and records its path in `index/library.json`, so imported
+documents behave exactly like corpus documents.
+
 **What happens when the answer is not in the documents?**
 The prompt requires "not in the documents", and the `not-in-docs` tag measures how often
 that actually happens instead of the model inventing an answer.
@@ -295,15 +402,16 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-60 automated checks run in under a second: `python -m unittest discover -s tests`. They
+100 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
-cosine, citations mapped back to pages, and both answer profiles.
+cosine, citations mapped back to pages, page expansion deduping by page, document scoping,
+follow-up retrieval, and both answer profiles.
 
 **Why cache vectors on disk instead of embedding at startup?**
-Embedding 5,997 chunks takes minutes; the corpus does not change between questions. The
-cache key is the chunk file's hash plus the model name, so the vectors are reused only
-while they are still correct.
+Embedding 5,988 chunks takes minutes; the corpus does not change between questions. The
+cache key is the chunk file's hash, the model name and the document prefix, so the vectors
+are reused only while they are still correct.
 
 **What happens if the embedding server dies halfway?**
 Each batch is retried, then split; finished files are already on disk and every file is
@@ -316,5 +424,5 @@ Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over O
 HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search and answer prompt are covered by 60 automated tests
-(standard-library `unittest`).
+paths, settings, vector cache, search, page expansion and answer prompt are covered by 66
+automated tests (standard-library `unittest`).

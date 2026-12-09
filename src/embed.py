@@ -17,6 +17,9 @@ model          str, e.g. ``nomic-embed-text`` - vectors from two models are
                not comparable, so the name is stored, not assumed
 chunks_sha256  hash of the chunk file this was built from; if the chunker
                changes, the hash changes and the vectors rebuild
+doc_prefix     text put in front of every chunk before embedding (``search_document: ``
+               for nomic-embed-text, empty for other models); a file written before
+               this column existed reads as empty, so it rebuilds
 built_at       ISO-8601 UTC timestamp, for the report
 =============  =========================================================
 
@@ -47,6 +50,26 @@ EmbedError = OllamaError
 EmbedUnavailable = OllamaUnavailable
 _post_json = post_json
 
+# nomic-embed-text is trained with a task prefix: "search_document: " on the text
+# being stored and "search_query: " on the question. Ollama sends text to the model
+# as it is and does not add them, so this module does. Other models get no prefix.
+_NOMIC_QUERY_PREFIX = "search_query: "
+_NOMIC_DOCUMENT_PREFIX = "search_document: "
+
+
+def _is_nomic(model: str | None) -> bool:
+    return "nomic-embed-text" in (model or "").lower()
+
+
+def query_prefix(model: str | None) -> str:
+    """What goes in front of a question before it is embedded with ``model``."""
+    return _NOMIC_QUERY_PREFIX if _is_nomic(model) else ""
+
+
+def document_prefix(model: str | None) -> str:
+    """What goes in front of a chunk before it is embedded with ``model``."""
+    return _NOMIC_DOCUMENT_PREFIX if _is_nomic(model) else ""
+
 
 @dataclass(frozen=True)
 class VectorIndex:
@@ -55,6 +78,7 @@ class VectorIndex:
     model: str
     chunks_sha256: str
     built_at: str
+    doc_prefix: str = ""
 
     @property
     def size(self) -> int:
@@ -176,6 +200,7 @@ def write_index(
     vectors: np.ndarray,
     model: str,
     chunks_sha256: str,
+    doc_prefix: str = "",
 ) -> Path:
     """Write the index atomically, so a crash never leaves half a matrix."""
     target = Path(target)
@@ -193,6 +218,7 @@ def write_index(
         chunk_ids=np.asarray(chunk_ids, dtype=np.str_),
         model=np.asarray(model),
         chunks_sha256=np.asarray(chunks_sha256),
+        doc_prefix=np.asarray(doc_prefix),
         built_at=np.asarray(datetime.now(timezone.utc).isoformat(timespec="seconds")),
     )
     os.replace(temporary, target)
@@ -211,6 +237,9 @@ def load_vectors(path: str | Path) -> VectorIndex:
                 model=str(data["model"].item()),
                 chunks_sha256=str(data["chunks_sha256"].item()),
                 built_at=str(data["built_at"].item()),
+                doc_prefix=(
+                    str(data["doc_prefix"].item()) if "doc_prefix" in data.files else ""
+                ),
             )
     except (OSError, ValueError, KeyError, EOFError) as exc:
         raise EmbedError(f"{path.name} is not a readable vector index: {exc}") from exc
@@ -228,12 +257,14 @@ def build_file(
     """Build or load one document's vectors.
 
     Returns ``(index, "built" | "cached")``. A cache hit requires the same chunk
-    bytes *and* the same model name: either changing invalidates the vectors.
+    bytes, the same model name *and* the same document prefix: any of them
+    changing invalidates the vectors.
     """
     chunks_path = Path(chunks_path)
     target = vectors_path(chunks_path, out_dir)
     digest = chunks_digest(chunks_path)
     model_name = model or settings.get("embed_model")
+    doc_prefix = document_prefix(model_name)
 
     if not force and target.is_file():
         try:
@@ -244,6 +275,7 @@ def build_file(
             existing is not None
             and existing.model == model_name
             and existing.chunks_sha256 == digest
+            and existing.doc_prefix == doc_prefix
         ):
             return existing, "cached"
 
@@ -252,7 +284,7 @@ def build_file(
         raise EmbedError(f"{chunks_path.name} has no chunks")
 
     vectors = embed_texts(
-        [record["text"] for record in records],
+        [doc_prefix + record["text"] for record in records],
         model=model_name,
         batch_size=batch_size,
         progress=progress,
@@ -263,6 +295,7 @@ def build_file(
         vectors=vectors,
         model=model_name,
         chunks_sha256=digest,
+        doc_prefix=doc_prefix,
     )
     return load_vectors(target), "built"
 

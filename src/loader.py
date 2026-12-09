@@ -26,7 +26,23 @@ import pymupdf
 # Anything that is not a letter or digit becomes a dash in a document id.
 _SLUG_CHARS = re.compile(r"[^a-z0-9]+")
 # "multi-\nline" -> "multiline" (a line break inside a word is not a real space).
-_LINE_BREAK_HYPHEN = re.compile(r"(\w)-\n(\w)")
+# The next line may be indented ("mem-\n     ory"), which PyMuPDF keeps, so the
+# pattern allows spaces and tabs after the newline.
+_LINE_BREAK_HYPHEN = re.compile(r"(\w)-\n[ \t]*(\w)")
+# PDFs store "fi", "fl", ... as single ligature characters. The question a person
+# types has plain letters, so "\ufb01rst" and "first" would embed differently.
+# Only the ligature block is folded; NFKC would also rewrite things like "mm\u00b2".
+_LIGATURES = str.maketrans(
+    {
+        "\ufb00": "ff",
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\ufb03": "ffi",
+        "\ufb04": "ffl",
+        "\ufb05": "st",
+        "\ufb06": "st",
+    }
+)
 
 
 class PdfError(Exception):
@@ -88,6 +104,7 @@ def clean_text(raw: str) -> str:
     """Tidy extraction noise but keep line breaks: tables and code need them."""
     text = raw.replace("\x00", "").replace("\u00ad", "")  # nulls, soft hyphens
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.translate(_LIGATURES)
     text = _LINE_BREAK_HYPHEN.sub(r"\1\2", text)
     text = re.sub(r"[ \t]+\n", "\n", text)  # trailing spaces on a line
     text = re.sub(r"\n{3,}", "\n\n", text)  # keep paragraph breaks, drop runs

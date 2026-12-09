@@ -100,6 +100,63 @@ class EmbedCacheTest(unittest.TestCase):
         self.assertEqual(status, "built")
         self.assertEqual(model.call_count, 1)
 
+    def test_prefix_helpers_only_prefix_nomic_models(self) -> None:
+        self.assertEqual(embed.query_prefix("nomic-embed-text"), "search_query: ")
+        self.assertEqual(embed.query_prefix("nomic-embed-text:latest"), "search_query: ")
+        self.assertEqual(embed.document_prefix("nomic-embed-text"), "search_document: ")
+        self.assertEqual(embed.query_prefix("mxbai-embed-large"), "")
+        self.assertEqual(embed.document_prefix("mxbai-embed-large"), "")
+        self.assertEqual(embed.document_prefix(None), "")
+
+    def test_chunks_are_embedded_with_the_document_prefix(self) -> None:
+        seen: list[list[str]] = []
+
+        def capture(texts, **kwargs):
+            seen.append(list(texts))
+            return np.ones((len(texts), 4), dtype=np.float32)
+
+        with mock.patch("src.embed.embed_texts", side_effect=capture):
+            nomic, _ = embed.build_file(self.chunks, out_dir=self.out, model="nomic-embed-text")
+            other, _ = embed.build_file(self.chunks, out_dir=self.out, model="another-embedder")
+
+        self.assertEqual(
+            seen[0], ["search_document: first chunk", "search_document: second chunk"]
+        )
+        self.assertEqual(nomic.doc_prefix, "search_document: ")
+        self.assertEqual(seen[1], ["first chunk", "second chunk"])  # no prefix
+        self.assertEqual(other.doc_prefix, "")
+
+    def test_vectors_built_without_the_prefix_are_rebuilt(self) -> None:
+        embed.write_index(
+            embed.vectors_path(self.chunks, self.out),
+            chunk_ids=["doc:1:1", "doc:1:2"],
+            vectors=np.ones((2, 4), dtype=np.float32),
+            model="nomic-embed-text",
+            chunks_sha256=embed.chunks_digest(self.chunks),
+        )  # same chunks, same model, but no doc_prefix: the old, prefix-less index
+
+        with mock.patch("src.embed.embed_texts", side_effect=fake_embed) as model:
+            index, status = embed.build_file(
+                self.chunks, out_dir=self.out, model="nomic-embed-text"
+            )
+
+        self.assertEqual(status, "built")
+        self.assertEqual(model.call_count, 1)
+        self.assertEqual(index.doc_prefix, "search_document: ")
+
+    def test_a_file_from_before_the_prefix_column_reads_as_empty_prefix(self) -> None:
+        self.out.mkdir(parents=True)
+        legacy = self.out / "legacy.npz"
+        np.savez(
+            legacy,
+            vectors=np.ones((1, 4), dtype=np.float32),
+            chunk_ids=np.asarray(["doc:1:1"], dtype=np.str_),
+            model=np.asarray("nomic-embed-text"),
+            chunks_sha256=np.asarray("abc"),
+            built_at=np.asarray("2026-12-08T00:00:00+00:00"),
+        )
+        self.assertEqual(embed.load_vectors(legacy).doc_prefix, "")
+
     def test_vectors_path_matches_the_chunk_stem(self) -> None:
         self.assertEqual(embed.vectors_path(self.chunks, self.out), self.out / "abc123.npz")
 
