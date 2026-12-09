@@ -257,6 +257,17 @@ copying its structure would add folders without adding function.
     (for example, routing diagram requests to the image path), not to another embedding
     tweak. The five draft questions all still put the expected page at rank 1 after the
     rebuild, so the fixes did not regress the normal case.
+11. **One word reorders the whole index, and the citation list is what proves it.** Re-asking
+    on 9 Dec with a longer phrasing ("list all the steps the process goes through in it
+    execution … draw an ascii diagram") retrieved OSTEP p10, p5, p9 in the top five and gave
+    a usable answer with a state diagram, but source [4] was `liec-digital` p349, a
+    sequential-circuit page. p349 contains "process" zero times, "state" 20 times and
+    "diagram" 5 times; without the word "diagram" it ranks 18, with it, **1**. p6 — the page
+    that holds Figure 4.2 and the definition of the blocked state — sits at rank 30, so the
+    model wrote that the document "does not provide a detailed definition", which is false.
+    The answer still looked right, and only the page list exposed the wrong source. That is
+    the case for a lexical component in ranking and for the January page-image retriever:
+    the figure that answers the question is one the text stage never showed the model.
 
 ## 6. Corpus and licensing
 
@@ -295,11 +306,17 @@ block.
   hits landed on the expected page. Those questions were written after reading the corpus,
   so they are a smoke test, not a blind benchmark; the 25–30 tagged questions on 19 Dec are
   the real measurement.
-- Ranking is sensitive to wording. The exact question that started the 9 Dec investigation
-  still fails: "state" plus "diagram" pulls TCP connection states and a digital-logic state
-  machine above OSTEP pp. 5–6, which rank 29 and 41. Cleaned wording puts p5 first. This is
-  a documented failure, not a fixed one; query handling (stripping "draw a diagram", routing
-  diagram requests to the image path) is the likely next move.
+- Ranking is sensitive to wording, and "diagram" is the strongest single offender. The exact
+  question that started the 9 Dec investigation still fails: "state" plus "diagram" pulls TCP
+  connection states and a digital-logic state machine above OSTEP pp. 5–6, which rank 29 and
+  41. Cleaned wording without the diagram instruction puts p5 first, p6 fifth — but cleaned
+  wording *with* "draw an ascii diagram" puts `liec-digital` p349 first (rank 18 without the
+  word "diagram"), drops p6 to 12 and p8 to 25. p349 is a circuit state machine: "process"
+  appears 0 times on it, "state" 20 and "diagram" 5. p6 is the page with Figure 4.2 (the
+  Running/Ready/Blocked transition diagram) and the blocked-state definition, so the model
+  then reports that definition as absent. Cosine similarity has no way to prefer the page
+  that is about processes; a lexical component over the top ~50 hits is the candidate fix,
+  and this case belongs in the tagged `figure` set. Documented failure, not a fixed one.
 - The conversation rule is a keyword heuristic, not a language model deciding what "it"
   means. It was measured on one two-turn session; a follow-up that starts with a pronoun but
   no continuation word ("it?") can still retrieve the wrong pages. The history block helps

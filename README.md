@@ -384,11 +384,24 @@ What the fixes did **not** solve, and this is the useful result:
   sees them and the answer is confidently about the wrong "state".
 - The same question with the typo and the "ascii diagram" instruction removed —
   "explain the complete process state" — ranks p5 first and p6 fifth, and the answer lists
-  running, ready and blocked with citations to pp. 5, 9, 8 and 6.
+  running, ready and blocked with citations to pp. 5, 9, 8 and 6. That result depends on the
+  missing diagram instruction: see the next point.
+- Measured again on the longer request "list all the steps the process goes through in it
+  execution … and draw an ascii diagram": p5 ranks 2, p10 1, p9 5, but p6 ranks 30, and the
+  fourth source is `liec-digital` p349, a sequential-circuit page. The page contains
+  "process" 0 times, "state" 20 times and "diagram" 5 times. With wording cleaned up but the
+  diagram kept, p349 moves from rank 18 to **1**, while p6 falls to 12 and p8 to 25. So
+  "diagram" alone is enough to invert the ranking: an embedding cannot know that a diagram
+  of process states belongs to OSTEP while a diagram of a button circuit does not. p6 is
+  also the page that holds Figure 4.2, the state-transition diagram the question asks to
+  reproduce, and the blocked-state definition the model then reports as missing.
 
 So the remaining failure is query wording, not text quality: "state" plus "diagram" pulls
-toward three other documents. That belongs to query handling and the tagged evaluation, not
-to another embedding tweak. Recording it here rather than deleting the question is the point.
+toward three other documents. The cheap candidate fix is a lexical component (BM25 or a
+term-coverage bonus) over the top ~50 cosine hits, because "process" is the term that
+separates the right pages from the circuit page and cosine does not weight it. That belongs
+to the tagged evaluation, not to another embedding tweak. Recording it here rather than
+deleting the question is the point.
 
 ## Chat and your own PDFs - done (9 Dec)
 
