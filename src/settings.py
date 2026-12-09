@@ -40,6 +40,9 @@ DEFAULTS: dict[str, Any] = {
     # The 4B vision model installed locally; also used text-only for answers.
     "answer_model": "qwen3.5:4b",
     "top_k": 5,
+    # Cosine + BM25 fusion with the repeated-term gate (docs/hybrid-ranking.md).
+    # `--no-hybrid` or CAPSTONE_RAG_HYBRID=0 restores the cosine-only ranking.
+    "hybrid": True,
     # Seconds; a 4B model on CPU can take a while for the first token.
     "request_timeout": 120,
 }
@@ -52,6 +55,7 @@ ENV_KEYS: dict[str, str] = {
     "embed_model": "CAPSTONE_RAG_EMBED_MODEL",
     "answer_model": "CAPSTONE_RAG_ANSWER_MODEL",
     "top_k": "CAPSTONE_RAG_TOP_K",
+    "hybrid": "CAPSTONE_RAG_HYBRID",
     "request_timeout": "CAPSTONE_RAG_REQUEST_TIMEOUT",
 }
 

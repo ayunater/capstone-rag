@@ -1,8 +1,8 @@
-"""Top-k cosine search over the saved vectors.
+"""Top-k search over the saved vectors, by cosine or by hybrid ranking.
 
 Why cosine and not a vector database
 ------------------------------------
-There are 5,997 vectors of 768 dimensions: 18.9 MB, one matrix. A single
+There are 5,988 vectors of 768 dimensions: 18.9 MB, one matrix. A single
 ``matrix @ query`` in NumPy is a few milliseconds, so a database would add an
 install, a service and a failure mode without making anything faster. This is
 also the honest answer to "why not use Chroma/FAISS" in the viva: at this size
@@ -22,9 +22,26 @@ from pathlib import Path
 
 import numpy as np
 
-from src import paths, settings
-from src.embed import document_prefix, embed_texts, load_vectors, query_prefix, read_chunks
+from src import lexical, paths, settings
+from src.embed import (
+    document_prefix,
+    embed_texts,
+    load_vectors,
+    query_prefix,
+    read_chunks,
+)
 from src.ollama import OllamaError
+
+# Hybrid ranking constants. The pool is 50 pages per list because the fusion
+# only needs enough candidates to let a page that one ranker missed into the
+# other's neighbourhood; 50 is ~3x the largest k the CLI uses.
+POOL = 50
+RRF_K = 60
+# BM25 is weighted above cosine in the fusion. Measured on the process-state
+# questions: equal weight puts the figure page (p6) at rank 6, 1.5 puts it at 3.
+# The cost is that a query without a distinctive word can drift one page; the
+# tagged set is where that gets re-checked, not another guess here.
+LEXICAL_WEIGHT = 1.5
 
 
 class SearchError(Exception):
@@ -75,7 +92,7 @@ class SearchIndex:
         self.records = records
 
         # Page -> its chunks, in chunk order. Built once so expanding a hit to a
-        # whole page never rescans the 5,997 records.
+        # whole page never rescans the 5,988 records.
         self._by_page: dict[tuple[str, int], list[dict]] = {}
         self._positions: dict[str, list[int]] = {}
         for position, record in enumerate(records):
@@ -89,6 +106,12 @@ class SearchIndex:
             doc_id: np.asarray(rows, dtype=np.intp)
             for doc_id, rows in self._positions.items()
         }
+
+        # Built on the first hybrid query: tokenising 5,988 pages costs about
+        # 0.3 s, which a cosine-only caller should not pay.
+        self._lexical: lexical.LexicalIndex | None = None
+        self._page_keys: list[tuple[str, int]] = []
+        self._page_of_row = np.zeros(len(records), dtype=np.intp)
 
     def __len__(self) -> int:
         return len(self.records)
@@ -158,6 +181,115 @@ class SearchIndex:
             score=hit.score,
         )
 
+    def lexical_index(self) -> lexical.LexicalIndex:
+        """The page-level BM25 index, built once and kept."""
+        if self._lexical is None:
+            self._page_keys = sorted(self._by_page)
+            self._lexical = lexical.LexicalIndex.build(self.records, self._page_keys)
+            positions = self._lexical.row_of
+            self._page_of_row = np.fromiter(
+                (
+                    positions[(record["doc_id"], int(record["page"]))]
+                    for record in self.records
+                ),
+                dtype=np.intp,
+                count=len(self.records),
+            )
+        return self._lexical
+
+    def page_scores(
+        self, scores: np.ndarray, rows: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Best chunk score per page, and the row that produced it."""
+        page_index = self._page_of_row[rows]
+        best = np.full(len(self._page_keys), -np.inf, dtype=np.float64)
+        np.maximum.at(best, page_index, scores)
+        is_best = scores == best[page_index]
+        best_row = np.full(len(self._page_keys), -1, dtype=np.intp)
+        best_row[page_index[is_best]] = rows[is_best]
+        return best, best_row
+
+    def hybrid_pages(
+        self,
+        question: str,
+        vector: np.ndarray,
+        *,
+        k: int = 5,
+        doc_id: str | None = None,
+    ) -> list[PageHit]:
+        """Cosine and BM25 fused by rank over pages, with the repeated-term gate.
+
+        Cosine supplies meaning; BM25 supplies the words it ignores. Fusion is
+        reciprocal-rank, not a weighted sum, because the two score scales are
+        not comparable (cosine spans 0.03 on a query, BM25 tens) and calibrating
+        them per query would be another knob to justify.
+        """
+        lex = self.lexical_index()
+        if doc_id is None:
+            rows = np.arange(len(self.records), dtype=np.intp)
+        else:
+            rows = self._by_doc.get(doc_id)
+            if rows is None or rows.size == 0:
+                raise SearchError(self.unknown_document(doc_id))
+
+        query_vector = np.asarray(vector, dtype=np.float32).reshape(-1)
+        norm = float(np.linalg.norm(query_vector))
+        if norm == 0:
+            raise SearchError("query vector is all zeros")
+        scores = self.vectors[rows] @ (query_vector / norm)
+        best, best_row = self.page_scores(scores, rows)
+
+        allowed = best_row >= 0
+        gate = lex.focus(question)
+        if gate:
+            gated = allowed.copy()
+            for term in gate:
+                gated &= lex.contains(term)
+            # Only an empty result is a reason to ignore the gate. A partial
+            # result is still the right answer: `--doc` scopes and small corpora
+            # legitimately leave fewer pages than k.
+            if gated.any():
+                allowed = gated
+
+        candidates = np.flatnonzero(allowed)
+        if candidates.size == 0:
+            return []
+
+        bm25 = lex.scores(question)
+        cosine_rank = candidates[np.argsort(-best[candidates], kind="stable")][:POOL]
+        lexical_rank = candidates[
+            np.argsort(-bm25[candidates], kind="stable")
+        ][:POOL]
+
+        fused: dict[int, float] = {}
+        for position, page in enumerate(cosine_rank):
+            page = int(page)
+            fused[page] = fused.get(page, 0.0) + 1.0 / (RRF_K + position + 1)
+        for position, page in enumerate(lexical_rank):
+            page = int(page)
+            fused[page] = (
+                fused.get(page, 0.0) + LEXICAL_WEIGHT / (RRF_K + position + 1)
+            )
+
+        limit = max(1, min(int(k), len(fused)))
+        chosen = sorted(fused, key=lambda page: (-fused[page], -best[page]))[:limit]
+
+        pages: list[PageHit] = []
+        for page in chosen:
+            record = self.records[int(best_row[page])]
+            pages.append(
+                self.page_hit(
+                    SearchHit(
+                        chunk_id=record["chunk_id"],
+                        doc_id=record["doc_id"],
+                        page=int(record["page"]),
+                        text=record["text"],
+                        score=float(best[page]),
+                    )
+                )
+            )
+        return pages
+
 
 def load_index(
     vectors_dir: str | Path | None = None,
@@ -200,6 +332,13 @@ def load_index(
     return SearchIndex(np.vstack(matrices), records)
 
 
+def _query_vector(question: str, model_name: str) -> np.ndarray:
+    if not question.strip():
+        raise SearchError("question is empty")
+    text = query_prefix(model_name) + question.strip()
+    return embed_texts([text], model=model_name)[0]
+
+
 def search(
     question: str,
     *,
@@ -209,12 +348,9 @@ def search(
     doc_id: str | None = None,
 ) -> list[SearchHit]:
     """Embed the question once, then rank the saved vectors (or one document)."""
-    if not question.strip():
-        raise SearchError("question is empty")
     index = index if index is not None else load_index()
     model_name = model or settings.get("embed_model")
-    text = query_prefix(model_name) + question.strip()
-    vector = embed_texts([text], model=model_name)[0]
+    vector = _query_vector(question, model_name)
     return index.search_vector(vector, k=k, doc_id=doc_id)
 
 
@@ -247,10 +383,23 @@ def search_pages(
     index: SearchIndex | None = None,
     model: str | None = None,
     doc_id: str | None = None,
+    hybrid: bool | None = None,
 ) -> list[PageHit]:
-    """:func:`search`, then expand the winners to whole pages for the prompt."""
+    """Rank pages for the prompt, by cosine alone or by hybrid ranking.
+
+    ``hybrid=None`` follows the saved setting; ``--no-hybrid`` passes False to
+    reproduce the pre-hybrid ranking exactly, which is how the two are compared.
+    """
     index = index if index is not None else load_index()
-    hits = search(question, k=k, index=index, model=model, doc_id=doc_id)
+    if hybrid is None:
+        hybrid = bool(settings.get("hybrid", True))
+    model_name = model or settings.get("embed_model")
+    vector = _query_vector(question, model_name)
+
+    if hybrid:
+        return index.hybrid_pages(question, vector, k=k, doc_id=doc_id)
+
+    hits = index.search_vector(vector, k=k, doc_id=doc_id)
     return expand_pages(hits, index, limit=k)
 
 

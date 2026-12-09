@@ -36,21 +36,22 @@ top, added at the end of December.
 | `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
 | `src/corpus.py` | 105 | reads the corpus manifest, warns on pages with no text, builds all chunk files |
 | `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
-| `src/settings.py` | 138 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
+| `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
 | `src/ollama.py` | 160 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked |
-| `src/search.py` | 291 | question → top-k cosine hits with the query prefix, optional single-document scope, then expand the winning chunks to whole pages |
+| `src/search.py` | 434 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`) |
+| `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
 | `src/answer.py` | 298 | retrieved pages → numbered prompt → answer with cited pages; optional history, document scope and a live text callback; `--detailed` widens the budget |
 | `src/chat.py` | 161 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
-| `tests/` | 13 files | 100 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, answer, chat and library |
+| `tests/` | 14 files | 127 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat and library |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Sixteen decisions, and the reason for each
+## 3. Seventeen decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -187,6 +188,20 @@ for history and for `/sources`. Non-streaming stays the default when no callback
 which keeps the tests and the library callers unchanged. Measured: first piece at 2.2 s
 (prompt processing, which streaming cannot shorten), the other 92 pieces over 3.8 s.
 
+**r. Ranking has a lexical half, and a repeated word gates the result set.**
+Cosine finds meaning and ignores words: on the failing process-state question it returned a
+circuit page (p349) that contains "process" zero times, while the right figure page (p6) sat
+at rank 30. Pages are now ranked by both cosine (best chunk) and BM25 over the page's tokens,
+fused by reciprocal rank (`1/(60+rank_cos) + 1.5/(60+rank_bm25)`). RRF rather than a
+weighted score sum, because cosine spans 0.03 on a query and BM25 tens; 1.5 was chosen from a
+measured table, not taste. On top of that, if the question repeats a content word, a page
+without it is not a candidate — an implicit AND that removes the circuit page instead of
+merely sinking it. The gate only fires on a repeat, never on an instruction word, and is
+ignored if it would leave nothing. Measured: original question p6 30 → 3, p349 gone; normal
+questions unchanged. `--no-hybrid` reproduces the old cosine ranking for comparison. A
+coverage ratio was implemented, measured worse (it cost p6 five places), and removed; both
+rejections are recorded in `docs/hybrid-ranking.md`.
+
 ## 4. What was carried over from Readora
 
 Readora is a previous Java/PDFBox desktop app by the same author. It is a different product,
@@ -196,7 +211,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 104 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 127 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -268,6 +283,17 @@ copying its structure would add folders without adding function.
     The answer still looked right, and only the page list exposed the wrong source. That is
     the case for a lexical component in ranking and for the January page-image retriever:
     the figure that answers the question is one the text stage never showed the model.
+12. **A lexical second opinion fixed the figure page, and a smaller version of the miss is
+    still on record.** Page-level BM25 fused with cosine by rank, plus the repeated-term
+    gate, moves p6 from 30 to 3 on the exact question and removes p349 from the result
+    entirely; the answer now cites p6 for the blocked definition and the transition diagram.
+    Two candidate designs were measured and rejected: BM25 × query coverage (coverage
+    rewarded generic words and cost p6 five places) and chunk-level fusion (it inflated
+    pages with several near-top chunks). The remaining miss is honest: the cleaned question
+    *without* the word "diagram" leaves p6 at rank 9, outside `k=5`, because several
+    legitimate process-API pages outscore it lexically. The planned ±1 page-neighbour
+    expansion is the cheap cover; that belongs to the tagged evaluation. Measured cost:
+    28–264 ms per query including a one-off 0.3 s tokenised index build.
 
 ## 6. Corpus and licensing
 
@@ -293,6 +319,7 @@ the repo still records exactly what the index was built from.
 | 11 Dec | search top chunks; 5 draft questions | done (8 Dec), 5 of 5 top-1 |
 | 12 Dec | answer with citations, refusal, tag v0.1 | done (8 Dec) |
 | 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; chat context, per-PDF scope, user PDF import, streamed answers | done |
+| 9 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid`, 27 new checks | done |
 
 Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, the embedder on
 8 Dec rather than 10 Dec, and search plus answers on 8 Dec rather than 12 Dec. The freed
@@ -306,17 +333,13 @@ block.
   hits landed on the expected page. Those questions were written after reading the corpus,
   so they are a smoke test, not a blind benchmark; the 25–30 tagged questions on 19 Dec are
   the real measurement.
-- Ranking is sensitive to wording, and "diagram" is the strongest single offender. The exact
-  question that started the 9 Dec investigation still fails: "state" plus "diagram" pulls TCP
-  connection states and a digital-logic state machine above OSTEP pp. 5–6, which rank 29 and
-  41. Cleaned wording without the diagram instruction puts p5 first, p6 fifth — but cleaned
-  wording *with* "draw an ascii diagram" puts `liec-digital` p349 first (rank 18 without the
-  word "diagram"), drops p6 to 12 and p8 to 25. p349 is a circuit state machine: "process"
-  appears 0 times on it, "state" 20 and "diagram" 5. p6 is the page with Figure 4.2 (the
-  Running/Ready/Blocked transition diagram) and the blocked-state definition, so the model
-  then reports that definition as absent. Cosine similarity has no way to prefer the page
-  that is about processes; a lexical component over the top ~50 hits is the candidate fix,
-  and this case belongs in the tagged `figure` set. Documented failure, not a fixed one.
+- Ranking is sensitive to wording, and "diagram" used to be the strongest single offender.
+  The hybrid ranker (BM25 + cosine, repeated-term gate) fixes the original question: p6 moves
+  from rank 30 to 3 and `liec-digital` p349 disappears, so the blocked-state definition is in
+  the prompt. What is **not** fixed is the cleaned question without the word "diagram": p6
+  lands at rank 9, outside `k=5`, because several process-API pages outscore it lexically.
+  That is recorded as a miss in `docs/hybrid-ranking.md`, not hidden. Cosine-only ranking is
+  still available with `--no-hybrid` for the A/B comparison.
 - The conversation rule is a keyword heuristic, not a language model deciding what "it"
   means. It was measured on one two-turn session; a follow-up that starts with a pronoun but
   no continuation word ("it?") can still retrieve the wrong pages. The history block helps
@@ -427,11 +450,11 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-104 automated checks run in under a second: `python -m unittest discover -s tests`. They
+127 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
-cosine, citations mapped back to pages, page expansion deduping by page, document scoping,
-follow-up retrieval, and both answer profiles.
+cosine, BM25 and the repeated-term gate, citations mapped back to pages, page expansion
+deduping by page, document scoping, follow-up retrieval, and both answer profiles.
 
 **Why cache vectors on disk instead of embedding at startup?**
 Embedding 5,988 chunks takes minutes; the corpus does not change between questions. The

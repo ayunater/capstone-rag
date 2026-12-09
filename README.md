@@ -72,7 +72,7 @@ capstone-rag/
     pdfs/              local PDFs (git-ignored, .gitkeep only)
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
-  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, answer, chat, library
+  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, lexical, answer, chat, library
   tests/               unittest suite, standard library only
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
@@ -190,6 +190,7 @@ Two writable locations, for two different reasons:
 | `embed_model` | `nomic-embed-text` | `CAPSTONE_RAG_EMBED_MODEL` |
 | `answer_model` | `qwen3.5:4b` | `CAPSTONE_RAG_ANSWER_MODEL` |
 | `top_k` | 5 | `CAPSTONE_RAG_TOP_K` |
+| `hybrid` | true | `CAPSTONE_RAG_HYBRID` |
 | `request_timeout` | 120 s | `CAPSTONE_RAG_REQUEST_TIMEOUT` |
 
 Behaviour that matters: saves are atomic (temp file, then replace), keys a newer version does not know about survive a save, and a corrupt JSON file is renamed to `settings.json.bad` with defaults used instead of crashing the app. A `.env` in the project root is read at import (git-ignored, shell variables win). No API key belongs in `settings.json` — it is plain text; keys come from `.env` or the environment.
@@ -202,7 +203,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-104 tests, about 1 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+127 tests, about 1 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -211,7 +212,8 @@ python -m unittest discover -s tests -v
 | `tests/test_paths.py` | home override, Windows and Linux defaults, project-relative index |
 | `tests/test_settings.py` | defaults, save/load round trip, environment override, bad override ignored, corrupt file quarantined, unknown keys preserved |
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
-| `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message |
+| `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message, hybrid ranking: cosine winner not automatically first, `hybrid=False` reproduces the old order, the repeated-term gate, one hit per page, scoped hybrid search, all-pages fallback |
+| `tests/test_lexical.py` | tokenizer keeps `gpio4`/`0x40014000` and drops stop and instruction words, minimal stemmer plus the words it must not merge, per-page aggregation, BM25 ordering and qtf cap, gate fires only on a repeated content word and never empties the result set |
 | `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-page truncation, whole-page expansion before prompting, detailed-mode budgets and explicit `-k`, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
@@ -225,7 +227,7 @@ python -m unittest discover -s tests -v
 | Chunker | 5,988 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
 | Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
-| Search | 5 recorded questions, top-1 hit on the expected page; ranking over 5,988 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
+| Search | 5 recorded questions, top-1 hit on the expected page; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | broad question set (25–30 questions on 19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
@@ -398,11 +400,9 @@ What the fixes did **not** solve, and this is the useful result:
   reproduce, and the blocked-state definition the model then reports as missing.
 
 So the remaining failure is query wording, not text quality: "state" plus "diagram" pulls
-toward three other documents. The cheap candidate fix is a lexical component (BM25 or a
-term-coverage bonus) over the top ~50 cosine hits, because "process" is the term that
-separates the right pages from the circuit page and cosine does not weight it. That belongs
-to the tagged evaluation, not to another embedding tweak. Recording it here rather than
-deleting the question is the point.
+toward three other documents. The fix that followed the same day was a lexical component
+over the top ~50 cosine hits, because "process" is the term that separates the right pages
+from the circuit page and cosine does not weight it.
 
 ## Chat and your own PDFs - done (9 Dec)
 
@@ -441,6 +441,35 @@ python -m src.chat                                # all documents
 python -m src.chat --doc ostep-cpu-intro          # one PDF
 python -m src.library add "C:\path\to\paper.pdf"
 ```
+
+## Hybrid ranking - done (9 Dec)
+
+Cosine finds meaning and ignores words. BM25 does the opposite. The two are now fused by
+Reciprocal Rank Fusion over pages, with one extra rule: if the question repeats a content
+word, a page without that word is not a candidate.
+
+| Query | p5 | p6 (Figure 4.2) | `liec-digital` p349 |
+| --- | --- | --- | --- |
+| the original typo/diagram question | 1 | **3** | gone |
+| cleaned up, diagram kept | 1 | **4** | gone |
+| cleaned up, no diagram | 1 | 9 | gone |
+
+The original question now answers from p6: the blocked-state definition is present, and the
+ASCII diagram's transitions are cited to the page that holds Figure 4.2. The third row is a
+recorded miss — without the word "diagram" the figure page falls below several legitimate
+process pages — not something the numbers hide.
+
+`src/lexical.py` is the new half: a tokenizer that keeps `gpio4` and `0x40014000`, a minimal
+plural stemmer (`states → state`, but `processor` stays its own word), BM25 with query-term
+frequency, and the gate. `search_pages()` ranks pages directly: the cosine score of a page is
+its best chunk, BM25 is computed over the page's tokens, and the two rank lists are fused.
+`ask(..., hybrid=None)` follows the saved setting; `--no-hybrid` reproduces the old cosine
+ranking so the two can be compared on the same question.
+
+Two design candidates were measured and rejected in the process: a coverage ratio (BM25 was
+already doing its job, and coverage cost p6 five places) and chunk-level fusion (it inflated
+pages that happened to have several chunks near the top). Both are written up, with numbers,
+in `docs/hybrid-ranking.md`. Query cost is 28–264 ms including a one-off 0.3 s index build.
 
 ## Next
 

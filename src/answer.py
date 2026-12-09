@@ -185,6 +185,7 @@ def ask(
     retrieval: str | None = None,
     history: list[tuple[str, str]] | None = None,
     on_text: Callable[[str], None] | None = None,
+    hybrid: bool | None = None,
 ) -> Answer:
     """Retrieve, prompt, and return the reply with the pages behind it.
 
@@ -195,6 +196,7 @@ def ask(
     sees ``question`` as asked. ``history`` is earlier (question, answer) turns,
     for pronoun resolution only. ``on_text`` receives the reply as it is
     generated, for a live display; the returned ``Answer.text`` is complete.
+    ``hybrid`` chooses cosine+BM25 ranking; None follows the saved setting.
     """
     config = settings.load()
     model = config["answer_model"]
@@ -207,6 +209,7 @@ def ask(
             k=k if k is not None else profile["sources"],
             index=index,
             doc_id=doc_id,
+            hybrid=hybrid,
         )
 
     if not hits:
@@ -262,6 +265,11 @@ def main(argv: list[str] | None = None) -> int:
         "--doc",
         help="only answer from this document id (see `python -m src.search --docs`)",
     )
+    parser.add_argument(
+        "--no-hybrid",
+        action="store_true",
+        help="cosine-only ranking, for comparing against the default hybrid ranking",
+    )
     args = parser.parse_args(argv)
 
     question = " ".join(args.question)
@@ -276,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
             detailed=args.detailed,
             doc_id=args.doc,
             on_text=show,
+            hybrid=not args.no_hybrid,
         )
     except (SearchError, OllamaError) as exc:
         print(f"error: {exc}", file=sys.stderr)

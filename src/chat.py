@@ -53,9 +53,11 @@ class ChatSession:
         doc_id: str | None = None,
         detailed: bool = False,
         index: SearchIndex | None = None,
+        hybrid: bool | None = None,
     ) -> None:
         self.doc_id = doc_id
         self.detailed = detailed
+        self.hybrid = hybrid
         self.index = index if index is not None else load_index()
         self.turns: list[tuple[str, str]] = []
 
@@ -80,6 +82,7 @@ class ChatSession:
             retrieval=self.retrieval_query(question),
             history=self.history(),
             on_text=on_text,
+            hybrid=self.hybrid,
         )
         self.turns.append((question.strip(), answer.text))
         return answer
@@ -107,6 +110,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="retrieve more pages and ask for a thorough answer",
     )
+    parser.add_argument(
+        "--no-hybrid",
+        action="store_true",
+        help="cosine-only ranking, for comparing against the default hybrid ranking",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -119,7 +127,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {index.unknown_document(args.doc)}", file=sys.stderr)
         return 2
 
-    session = ChatSession(doc_id=args.doc, detailed=args.detailed, index=index)
+    session = ChatSession(
+        doc_id=args.doc,
+        detailed=args.detailed,
+        index=index,
+        hybrid=not args.no_hybrid,
+    )
     scope = args.doc or f"all {len(index.documents())} documents"
     print(f"Chatting with {scope}. /exit to quit, /sources to reprint the last pages.")
 

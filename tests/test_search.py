@@ -243,11 +243,95 @@ class PageExpansionTest(unittest.TestCase):
         )
 
         with mock.patch("src.search.embed_texts", return_value=np.array([[0.0, 5.0]])):
-            pages = search_pages("anything", k=1, index=index)
+            pages = search_pages("anything", k=1, index=index, hybrid=False)
 
         self.assertEqual(len(pages), 1)
         self.assertEqual(pages[0].page, 5)
         self.assertEqual(pages[0].text, "first part,\nsecond part.")
+
+
+class HybridRankingTest(unittest.TestCase):
+    """Cosine and BM25 fused by rank, with the repeated-term gate."""
+
+    def index(self) -> SearchIndex:
+        return SearchIndex(
+            np.array(
+                [
+                    [1.00, 0.00],  # p1: closest to the query, wrong topic
+                    [0.85, 0.15],  # p2: the right topic
+                    [0.80, 0.20],  # p2, second chunk
+                    [0.70, 0.30],  # p3
+                    [0.60, 0.40],  # p4
+                    [0.50, 0.50],  # p5
+                ],
+                dtype=np.float32,
+            ),
+            [
+                record("alpha:1:1", 1, "button circuit state diagram"),
+                record("alpha:2:1", 2, "process states running ready blocked"),
+                record("alpha:2:2", 2, "blocked waiting for io"),
+                record("alpha:3:1", 3, "process creation fork exec"),
+                record("alpha:4:1", 4, "process scheduling"),
+                record("alpha:5:1", 5, "process memory"),
+            ],
+        )
+
+    def pages(self, question: str, *, k: int = 5, hybrid: bool = True, **kwargs):
+        with mock.patch("src.search.embed_texts", return_value=np.array([[1.0, 0.0]])):
+            return search_pages(question, k=k, index=self.index(), hybrid=hybrid, **kwargs)
+
+    def test_the_cosine_winner_is_not_automatically_first(self) -> None:
+        pages = self.pages("process states")
+
+        self.assertNotEqual(pages[0].page, 1)
+        self.assertIn(1, [page.page for page in pages])
+
+    def test_turning_hybrid_off_reproduces_the_cosine_order(self) -> None:
+        pages = self.pages("process states", hybrid=False)
+
+        self.assertEqual(pages[0].page, 1)
+
+    def test_a_repeated_term_removes_pages_without_it(self) -> None:
+        pages = self.pages("process process states", k=5)
+
+        self.assertNotIn(1, [page.page for page in pages])
+        self.assertEqual(len(pages), 4)
+
+    def test_the_gate_is_ignored_when_it_would_leave_too_few_pages(self) -> None:
+        pages = self.pages("flux capacitor flux capacitor", k=5)
+
+        self.assertEqual(len(pages), 5)
+
+    def test_a_page_with_several_chunks_appears_once(self) -> None:
+        pages = self.pages("process blocked")
+
+        self.assertEqual([page.page for page in pages].count(2), 1)
+        page_two = next(page for page in pages if page.page == 2)
+        self.assertIn("process states running ready blocked", page_two.text)
+        self.assertIn("blocked waiting for io", page_two.text)
+
+    def test_document_scope_applies_before_the_rankings(self) -> None:
+        index = SearchIndex(
+            np.array([[1.0, 0.0], [0.8, 0.2], [0.9, 0.1]], dtype=np.float32),
+            [
+                record("alpha:1:1", 1, "process states"),
+                record("alpha:2:1", 2, "process creation"),
+                record("beta:1:1", 1, "process states"),
+            ],
+        )
+        with mock.patch("src.search.embed_texts", return_value=np.array([[1.0, 0.0]])):
+            pages = search_pages(
+                "process states", k=5, index=index, doc_id="beta", hybrid=True
+            )
+
+        self.assertEqual([page.doc_id for page in pages], ["beta"])
+
+    def test_an_unknown_document_is_still_an_error(self) -> None:
+        with mock.patch("src.search.embed_texts", return_value=np.array([[1.0, 0.0]])):
+            with self.assertRaises(SearchError) as caught:
+                search_pages("q", index=self.index(), doc_id="gamma", hybrid=True)
+
+        self.assertIn("gamma", str(caught.exception))
 
 
 class DocumentScopeTest(unittest.TestCase):

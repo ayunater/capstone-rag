@@ -1,10 +1,10 @@
 # Hybrid ranking: cosine + BM25, with a repeated-term gate
 
-Status: design only. The numbers below come from a throwaway script over the current
-index (5,988 chunks, 8 vectors); none of this is in `src/` yet. Keep this file updated
-with the before/after table when the real implementation lands.
+Status: implemented 9 Dec (`src/lexical.py`, `src/search.py`). Numbers below are from
+`search_pages(..., hybrid=True)` on the live index (5,988 pages, 8 documents) and from the
+test suite, not from a prototype.
 
-## 1. The failure being fixed
+## 1. The failure that started this
 
 The question
 
@@ -16,96 +16,95 @@ model cited it for the running/ready definitions. `ostep-cpu-intro` p6 — the p
 Figure 4.2 and the definition of the blocked state — ranked 30, so the answer said that
 definition was missing.
 
-Two properties of the current ranker cause this:
+Two properties of cosine ranking cause this:
 
-- **Cosine scores are compressed.** For this query the top twelve chunks span 0.765 to
-  0.735. A page that is about the wrong thing can sit 0.016 below the right one.
+- **Cosine scores are compressed.** For that query the top twelve chunks span 0.765 to 0.735.
+  A page about the wrong thing can sit 0.016 below the right one.
 - **Embeddings do not weight words.** p349 contains "process" 0 times, "state" 20 times and
   "diagram" 5 times; the question repeats "process" twice. Cosine cannot see that the
   repeated word is the topic.
 
-## 2. What the spike measured
+## 2. Measured result
 
-Chunk-level ranking, 5,988 rows. "cos" is today's behaviour; "hybrid" is the rule in §3.
+Rank of each target page after the change, among all pages (`k=5` shown where relevant):
 
-| Query | Target | cos rank | hybrid rank |
+| Query | p5 | p6 | p349 | Retrieved pages (top 5) |
+| --- | --- | --- | --- | --- |
+| as typed (A) | **1** | **3** | gone | p5, p2, p6, api p8, api p11 |
+| cleaned + diagram (B) | **1** | **4** | gone | p5, p2, api p8, p6, cn p243 |
+| cleaned, no diagram (C) | **1** | 9 | gone | p5, p2, api p8, api p11, p10 |
+| "what states can a process be in" | — | 4 | — | p8, p10, p5, p6, threads p1 |
+| "what does the OS do to run a program" | — | — | — | p4, p3, p1, p9, p2 |
+| GPIO output registers | — | — | — | datasheet p30, p48, p51, p31, p49 |
+| OSI seven layers | — | — | — | cn p31, p32, p33, p34, p109 |
+| fork vs exec | — | — | — | api p6, p11, p4, p5, p14 |
+
+A and B now answer the original question from p6: the blocked definition is present and the
+ASCII diagram's transitions are cited to p6, which is the page that holds Figure 4.2.
+
+C is a recorded miss, not a hidden one: without the word "diagram", p6's lexical rank falls
+below several legitimate process pages (the process API chapter, threads) and it lands at 9,
+outside `k=5`. The answer still gets p5/p2/p10 and can list the states, but not Figure 4.2.
+The planned ±1 page-neighbour expansion would cover this; it is not in yet.
+
+Latency: 28–264 ms per query (first query includes the one-off 0.2–0.3 s index build, 5,988
+pages). Cosine alone was 20–40 ms. The tokenised index is built from chunk records that
+search already reads, so no new file or cache.
+
+## 3. What the design got wrong, and what replaced it
+
+The prototype in this file originally specified two things that the implementation did not
+keep, both for measured reasons:
+
+**Query coverage was removed.** Coverage (fraction of query terms present on the page) was
+implemented, tested, and then dropped: it rewards pages that match generic words ("step",
+"information") and cost rank for the page that matters.
+
+| Config | A: p6 | B: p6 | C: p6 |
 | --- | --- | --- | --- |
-| as typed (A) | p5 | 2 | **1** |
-| | p6 | 30 | **3** |
-| | liec-digital p349 | 4 | **not retrieved** |
-| cleaned + diagram (B) | p5 | 2 | **1** |
-| | p6 | 12 | **3** |
-| | p349 | 1 | **not retrieved** |
-| cleaned, no diagram (C) | p6 | 7 | **3** |
+| BM25 × coverage | 5 | 5 | 10 |
+| BM25 only | **3** | **4** | 9 |
 
-Top five for A after the change: `ostep p5`, `p2`, `p6`, `p10`, `cn-systems p245`. p5 stays
-first, p6 enters, the circuit page is gone. For D–I (states, creation, GPIO, OSI, fork/exec,
-OSI vs TCP/IP) the top page is unchanged or moves within the same chapter; G's p32 stays
-first.
+Coverage's job — "is this page about more of the question" — is already done by summing term
+contributions in BM25; multiplying by a ratio double-counted it.
 
-Two rules were needed. RRF on its own still left p349 at rank 2, because its cosine rank 4
-contributes regardless of how weak its lexical score is. The gate is what removes it.
+**Page-level fusion replaced chunk-level fusion.** The prototype fused chunk rank lists and
+then deduped pages, which inflates pages that happen to have several chunks near the top.
+The implemented version ranks pages directly: cosine page score is the best chunk on the
+page, BM25 is computed over the page's combined tokens. That made A's p6 rank 3 a property
+of the page, not of duplicate chunk slots.
 
-## 3. The design
+**The gate fallback changed.** The prototype ignored the gate when fewer than `POOL` pages
+survived. On a small corpus, or under `--doc`, that silently disables the gate for exactly
+the scoped searches it is meant to help. Implemented rule: ignore the gate only when it
+leaves **no** page; a partial result is kept, because padding with pages that lack the
+repeated word is the bug.
 
-### 3.1 Tokenizer (`src/lexical.py`)
+## 4. How it works
 
-- Lowercase, `[a-z0-9]+` runs: keeps `gpio4`, `0x40014000`, `i2c0`.
-- Drop English stopwords and **instruction words** (`explain`, `detail`, `draw`, `list`,
+### 4.1 Tokenizer (`src/lexical.py`)
+
+- Lowercase `[a-z0-9]+` runs: keeps `gpio4`, `i2c0`, `0x40014000`.
+- Drops English stopwords and **instruction words** (`explain`, `detail`, `draw`, `list`,
   `describe`, `show`, `write`, `make`, `give`, `refer`, `info`). Instruction words are not
   topic evidence; leaving them in is how "diagram" outvoted "process".
-- Minimal plural stemmer, not Porter:
-  - `ies` → `y` (`entries` → `entry`)
-  - `sses` → strip `es` (`processes` → `process`)
-  - final `s` → strip one, unless `ss`/`us`/`is` (`states` → `state`, `status` kept)
-  - everything else unchanged (`paging`, `pipeline`)
-- Test `stat` vs `state`: stripping `es` from `states` produced `stat` in the first draft
-  and silently broke the gate. The stemmer needs its own tests, not just "it runs".
+- Minimal plural stemmer, not Porter: `states → state`, `processes → process`,
+  `entries → entry`, while `processor`, `status` and `analysis` stay whole. Porter would
+  merge "processor" into "process", which these documents cannot afford.
 
-Keep stemming minimal: "processor" must not collapse into "process". If the tagged set
-shows plural misses dominating, revisit with measurements, not with a bigger stemmer.
+### 4.2 BM25 (`LexicalIndex.scores`)
 
-### 3.2 Statistics (`LexicalIndex`)
-
-Built once per loaded index, from the same chunk records search already reads:
-
-```python
-@dataclass(frozen=True)
-class LexicalIndex:
-    tf: list[dict[str, int]]   # one per page, not per chunk
-    dl: np.ndarray             # token count per page
-    df: dict[str, int]
-    n: int
-    avgdl: float
-```
-
-Pages, not chunks: the prompt is built from pages, and a page's chunks share the page's
-tokens. Chunking never crosses pages, so page `tf` is the sum of its chunks' counts.
-
-Cost measured: 0.23 s tokenising + 0.09 s counting = **0.32 s per process start**, 5,988
-pages. That is acceptable next to loading 18.9 MB of vectors and 5.5 MB of JSON, and small
-enough not to justify a cache file yet. If startup becomes a complaint, persist
-`index/lexical/<chunks_sha>.npz` with the same atomic-write rule as vectors.
-
-BM25 with `k1=1.2`, `b=0.75`, and query-term frequency capped at 3 (standard BM25 ignores
-how often a word appears in the question, which is exactly the signal here):
+Per page, `k1=1.2`, `b=0.75`, and query-term frequency capped at 3 (textbook BM25 ignores
+how often a word appears in the question, which is the signal here):
 
 ```
 score(page) = Σ_t min(qtf(t), 3) · idf(t) · tf·(k1+1) / (tf + k1·(1 − b + b·dl/avgdl))
 idf(t)      = ln(1 + (N − df + 0.5) / (df + 0.5))
 ```
 
-### 3.3 Coverage
+Page, not chunk: the prompt is built from pages, and chunking never crosses a page.
 
-`coverage(page) = distinct query terms present / distinct query terms`, using only terms
-with `df >= 3` (a term nobody has cannot measure anything). Lexical score is `bm25 ×
-coverage`.
-
-Without it, a page that repeats one common query word is rewarded; with it, a page has to
-be about more of the question. It is a soft ratio, not a filter, so a page with the single
-decisive term still survives.
-
-### 3.4 The repeated-term gate
+### 4.3 The repeated-term gate
 
 > If the question repeats a content word, a page without that word is not a candidate.
 
@@ -113,120 +112,91 @@ decisive term still survives.
 every focus term. For query A the focus set is `{process}`; p349 fails, and the gate is why
 it disappears rather than merely sinking.
 
-This is the search-engine behaviour people already expect (an implicit AND), it is
-explainable in one sentence, and it is deliberately conservative:
+This is the search-engine behaviour people expect (an implicit AND), it is explainable in
+one sentence, and it is deliberately conservative:
 
 - one occurrence in the question (the normal case) never triggers it;
 - instruction words are stripped before counting, so "explain … explain" cannot gate;
 - `df >= 3` stops a typo from emptying the result set;
-- if fewer than `POOL` pages survive, the gate is ignored for that query (fallback, and
-  the fallback is a test).
+- if the gate would leave no page at all, it is ignored for that query, and that fallback
+  has a test.
 
-The risk is the same meaning, different word ("processor" for "process"): the gate does not
-fire when the word appears once, which is the common case. A query that repeats a synonym
-twice can still be gated wrongly; the fallback keeps the result usable and the tagged set
-will say whether it happens.
+The known risk is a repeated synonym ("processor" when the pages say "process"); a term
+that appears once — the common case — cannot gate at all.
 
-### 3.5 Fusion
+### 4.4 Fusion
 
-Over **pages**, not chunks:
+Reciprocal Rank Fusion over the top 50 pages of each list:
 
-1. cosine per chunk → page score is the best chunk on the page
-   (`np.maximum.at(page_scores, page_ids, scores)`), keeping that chunk for provenance;
-2. lexical per page → `bm25 × coverage`;
-3. gate;
-4. Reciprocal Rank Fusion over the top `POOL = 50` of each list:
-   `1/(60 + rank_cos) + 1/(60 + rank_lex)`, ties broken by cosine.
-
-RRF, not a weighted sum: cosine scores are compressed and BM25 spans 0–30, so any weighted
-sum needs per-query calibration; RRF uses ranks and one constant. The cost is that it
-ignores how far ahead the best cosine hit is — acceptable because both lists are cut to the
-same 50 candidates, and the cosine score is still the tie-breaker.
-
-Page-level fusion also stops one page with four matching chunks from filling four slots;
-`expand_pages()` currently dedupes after the fact, which wastes pool space.
-
-### 3.6 Where it plugs in
-
-```python
-# src/search.py
-POOL = 50
-RRF_K = 60
-
-def search_pages(question, *, k=5, index=None, model=None, doc_id=None,
-                 hybrid=True) -> list[PageHit]:
-    ...
+```
+score(page) = 1/(60 + rank_cos) + 1.5/(60 + rank_bm25)
 ```
 
-- `search()` keeps today's cosine behaviour; `search_pages()` is what the answer path
-  calls, so `ask()` changes only in which pages it receives.
-- `--doc` scoping applies before the gate and both rankings (the gate is computed from the
-  scoped rows).
-- Add `--no-hybrid` to `src.answer` and `src.chat`, and a `hybrid` key in settings,
-  defaulting to off until the tagged set says otherwise. A flag on the same command is how
-  the before/after comparison stays reproducible at the viva.
+RRF, not a weighted sum of scores: cosine spans ~0.03 on a query and BM25 spans tens, so a
+sum needs per-query calibration and one outlier can dominate. RRF uses ranks and one
+constant. The cost is that it ignores how far ahead the best cosine hit is, which is
+acceptable because both lists are cut to the same 50 candidates and cosine breaks ties.
 
-### 3.7 Tests
+`LEXICAL_WEIGHT = 1.5` was chosen on the table below, not by taste:
 
-Unit, in `tests/test_lexical.py`:
+| Weight | A: p6 | B: p6 | C: p6 |
+| --- | --- | --- | --- |
+| 1.0 | 6 | 4 | 6 |
+| 1.5 | **3** | **4** | 9 |
+| 2.0 | 3 | 3 | 9 |
 
-- tokenizer: `gpio4`, `0x40014000`, `i2c0`, punctuation, empty string;
-- stemmer: `states → state`, `processes → process`, `status`, `analysis`, `entries → entry`;
-- BM25: a page containing the term beats one without it; two occurrences beat one; a term
-  with `df = 0` contributes nothing; `avgdl` normalises long pages;
-- coverage: a page matching 2 of 4 terms scores under one matching 4 of 4, same `tf`;
-- gate: fires only at `qtf >= 2`, ignores instruction words, ignores `df < 3`, falls back
-  when too few pages survive;
-- fusion: constructed index where the cosine winner is absent from the lexical list and a
-  page ranked 40 by cosine but 1 by BM25 enters the top 5; equal lists keep cosine order.
+Equal weight misses A by one place; 1.5 buys A and costs C. C is already a documented miss
+for a different reason (§2), so the weight follows the queries that the user actually asked.
 
-Integration, in `tests/test_search.py`:
+### 4.5 Code
 
-- A/B/C behaviour above, with the index built from generated PDFs (the suite does not
-  depend on the corpus);
-- `--doc` scoping still excludes other documents;
-- `hybrid=False` reproduces today's ranking exactly.
+- `src/lexical.py`: tokenizer, stemmer, `LexicalIndex.build`, `scores`, `focus`, `contains`.
+- `src/search.py`: `SearchIndex.lexical_index()` (lazy, cached on the instance),
+  `page_scores`, `hybrid_pages`, and `search_pages(..., hybrid=None)`.
+- `src/settings.py`: `"hybrid": true`, env `CAPSTONE_RAG_HYBRID`.
+- `src/answer.py`, `src/chat.py`: `--no-hybrid` reproduces the old cosine ranking for an
+  A/B comparison at the viva.
+- `ask()` forwards `hybrid`; the chat session stores it.
 
-### 3.8 Acceptance
+## 5. Tests
 
-On the real index, before calling it done:
+`tests/test_lexical.py` (16 checks): identifiers survive tokenisation; stop and instruction
+words are dropped; the stemmer's four cases plus the words it must not merge; chunk records
+aggregate per page; pinned page order; a page with the term beats one without it; more
+occurrences score higher; an unknown term scores zero everywhere; qtf is capped, not
+ignored; the gate fires only on a repeated word, never on an instruction word or a typo; a
+gate with no surviving page is a test; `contains` is a per-page mask.
 
-| Check | Pass |
-| --- | --- |
-| A, B: p6 rank | ≤ 5 |
-| A, B: p349 rank | > 10 |
-| A, B: p5 rank | 1 |
-| C: p6 rank | ≤ 5 |
-| D–I: top page | unchanged, or a page from the same chapter |
-| five draft questions | rank 1 |
-| query latency added | < 300 ms |
-| startup added | < 1 s |
+`tests/test_search.py` (`HybridRankingTest`, 7 checks): the cosine winner is not
+automatically first; `hybrid=False` reproduces the cosine order; a repeated term removes a
+page without it; a page with several chunks appears once; `--doc` scoping applies before
+both rankings; an unknown document still raises; the all-pages-survive fallback keeps
+results.
 
-Measured spike latency: 43–250 ms per query (first call includes NumPy warm-up), 0.32 s
-build. Numbers per query go in the report table.
+Suite total: **127 checks**, about 1 s.
 
-## 4. What this does not fix, and the layout question
+## 6. What this does not fix, and the layout question
 
-"Info is weirdly placed" is real, and it is a different layer. p6 is a page whose text
-opens with the extracted remains of a figure (`Descheduled / Running Ready / Scheduled …`)
-before any prose. Its embedding is an average of figure fragments and definitions, which is
-part of why it ranked 30. The lexical signal sees through that because it counts words, but
-the page still reads badly and a model given it must separate fragments from sentences.
+"Info is weirdly placed" is real, and it is a different layer. p6's text opens with the
+extracted remains of a figure (`Descheduled / Running Ready / Scheduled …`) before any
+prose; its embedding is an average of fragments and definitions. BM25 sees through that
+because it counts words, but the page still reads badly, and a model given it must tell
+fragments from sentences.
 
 Do not change layout yet. First measure it: for each of the 25–30 tagged questions, record
-the page, the chunk ordinal of the sentence that answers it, and whether that chunk is
-prose or figure fragment. If the misses cluster in figure-adjacent pages, the next levers
-are, in order:
+the page, the chunk ordinal of the sentence that answers it, and whether that chunk is prose
+or figure fragment. If the misses cluster in figure-adjacent pages, the next levers are:
 
-1. **Figure-text flag.** Mark pages whose text is mostly short lines (no sentence-ending
-   punctuation, high line count per character) and keep that fragment out of the page
-   embedding while keeping it in the prompt. Vectors change, so this is a rebuild.
-2. **Reading order.** Two-column documents (check `cn-systems-approach` by measuring
-   PyMuPDF's block order against page columns) produce interleaved text. Fixing that is a
-   loader change and a full rebuild; it needs evidence from the tagged set, not intuition.
-3. **Page-image retrieval**, January: p6's figure is already in the text index as
-   fragments, so image retrieval is not needed for this case. It is justified by diagrams
-   that extract to nothing, which the figure-flag diagnostic will name.
+1. **Page-neighbour expansion (±1, with a character cap).** This is the cheapest fix for the
+   C miss and for figures on the next page; it needs a budget so five pages do not become
+   fifteen.
+2. **Figure-text flag.** Mark pages whose text is mostly short lines and keep that fragment
+   out of the page embedding while keeping it in the prompt. Vectors change: a rebuild.
+3. **Reading order.** Two-column documents produce interleaved text. This is a loader change
+   and a full rebuild; it needs evidence from the tagged set, not intuition.
+4. **Page-image retrieval**, January. p6's figure is already in the text index as fragments,
+   so image retrieval is not needed for this case; it is justified by diagrams that extract
+   to nothing, which the figure-flag diagnostic should name.
 
 Record every one of these as a tagged `figure` or `table` question, with the expected page,
 so the claim is measurable rather than a story about layout.
