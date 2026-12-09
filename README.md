@@ -77,6 +77,7 @@ capstone-rag/
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
     progress.md        report-ready description, decisions, viva answers
+    hybrid-ranking.md  design + spike numbers for BM25/cosine fusion
   requirements.txt
   requirements.lock.txt
 ```
