@@ -538,8 +538,10 @@ sheet reached 29 questions on 15 Dec, and the ground-truth pass on 17 Dec signed
 expected page. 18 Dec started the page-image stage: `src/pageimage.py` renders a cited page
 to PNG, cached by document hash, DPI and page number, because the vector-figure finding
 proved embedded-image counts cannot find the figures that matter. `python -m src.answer
---images` already prints the rendered pages for an answer. Next is the answer panel that
-puts those images beside the text, and the rest of the UI (`docs/ui-reference.md`).
+--images` already prints the rendered pages for an answer. Next is the chat UI (week 3,
+21–27 Dec); the answer panel that shows these renders beside the text is week 4, once there
+is a window to put it in. The rest of the UI follows the same reference
+(`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
 PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the
