@@ -1,9 +1,10 @@
-"""The window builds, renders text in the right blocks, and never blocks on a thread."""
+"""The window builds, routes screens, and never blocks on a thread."""
 
 from __future__ import annotations
 
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 except ImportError:  # pragma: no cover - the dependency is pinned
     QApplication = None
@@ -65,6 +67,14 @@ def make_answer() -> Answer:
     )
 
 
+def make_suggestion():
+    return SimpleNamespace(
+        tag="figure",
+        question="What transitions are possible between process states?",
+        doc_id="doc-a",
+    )
+
+
 @unittest.skipIf(QApplication is None, "PySide6 is not installed")
 class UiTest(unittest.TestCase):
     @classmethod
@@ -86,6 +96,8 @@ class UiTest(unittest.TestCase):
             session_factory=factory,
             documents=["doc-a", "doc-b"],
             initial_doc=None,
+            document_pages={"doc-a": 12, "doc-b": 7},
+            suggestions=[make_suggestion()],
         )
         self.addCleanup(self.window.deleteLater)
 
@@ -108,6 +120,33 @@ class UiTest(unittest.TestCase):
         )
         self.addCleanup(window.deleteLater)
         self.assertEqual(window._selected_doc(), "b")
+
+    def test_first_screen_is_the_empty_state(self) -> None:
+        self.assertIs(self.window._stack.currentWidget(), self.window._empty)
+
+    # -- navigation ------------------------------------------------------
+
+    def test_documents_opens_a_placeholder_and_ask_returns(self) -> None:
+        self.window._nav.buttons["documents"].click()
+        self.assertIs(
+            self.window._stack.currentWidget(),
+            self.window._placeholders["documents"],
+        )
+        self.window._nav.buttons["ask"].click()
+        self.assertIs(self.window._stack.currentWidget(), self.window._empty)
+
+    def test_suggestion_sets_scope_and_fills_the_input(self) -> None:
+        self.window._use_suggestion(make_suggestion())
+        self.assertEqual(self.window._selected_doc(), "doc-a")
+        self.assertIn("process states", self.window._input.toPlainText())
+        self.assertTrue(self.window._nav.buttons["ask"].isChecked())
+
+    def test_clear_returns_to_the_empty_state(self) -> None:
+        self.window._conversation = True
+        self.window._show_conversation_page()
+        self.assertIs(self.window._stack.currentWidget(), self.window._chat_page)
+        self.window._clear()
+        self.assertIs(self.window._stack.currentWidget(), self.window._empty)
 
     # -- transcript ------------------------------------------------------
 
@@ -136,6 +175,25 @@ class UiTest(unittest.TestCase):
             iterator += 1
         self.assertEqual(weights, {400})  # QFont.Normal, not the label's 700
 
+    def test_streamed_pieces_stay_normal_weight(self) -> None:
+        self.window._thread = None
+        self.window._started = time.monotonic()
+        self.window._append_html(question_block("What is a process?"))
+        self.window._append_html(answer_header("fake-model"))
+        self.window._begin_plain_block()
+        self.window._on_piece("Half ")
+        self.window._on_piece("an answer.")
+
+        block = self.window._transcript.document().lastBlock()
+        weights = set()
+        iterator = block.begin()
+        while not iterator.atEnd():
+            fragment = iterator.fragment()
+            if fragment.isValid() and fragment.text().strip():
+                weights.add(fragment.charFormat().fontWeight())
+            iterator += 1
+        self.assertEqual(weights, {400})
+
     def test_question_html_is_escaped(self) -> None:
         fragment = question_block("<b>not markup</b>")
         self.assertIn("&lt;b&gt;", fragment)
@@ -154,10 +212,11 @@ class UiTest(unittest.TestCase):
 
     # -- answer handling -------------------------------------------------
 
-    def test_done_fills_the_source_list(self) -> None:
+    def test_done_fills_the_source_panel(self) -> None:
         self.window._thread = None  # direct call, as a queued signal would arrive
         self.window._on_done(make_answer())
-        self.assertEqual(self.window._sources.count(), 2)
+        self.assertEqual(self.window._sources.count, 2)
+        self.assertIsNotNone(self.window._sources.row("doc-a", 3))
         self.assertIn("fake-model", self.window.statusBar().currentMessage())
 
     def test_refusal_leaves_no_sources(self) -> None:
@@ -165,8 +224,8 @@ class UiTest(unittest.TestCase):
         self.window._on_done(
             Answer(question="q", text="Not in the documents.", sources=[], model="m")
         )
-        self.assertEqual(self.window._sources.count(), 0)
-        self.assertIn("No cited page", self.window._page.label.text())
+        self.assertEqual(self.window._sources.count, 0)
+        self.assertIn("did not answer", self.window._page.label.text())
 
     def test_image_is_shown_and_attached_to_its_row(self) -> None:
         from src.pageimage import render_page
@@ -177,9 +236,13 @@ class UiTest(unittest.TestCase):
         self.window._thread = None
         self.window._on_done(make_answer())
         self.window._on_image(rendered)
+
         self.assertIsNotNone(self.window._page._pixmap)
-        item = self.window._sources.item(0)
-        self.assertTrue(item.data(0x0100))  # Qt.UserRole holds the image path
+        row = self.window._sources.row("doc-a", 3)
+        self.assertIsNotNone(row)
+        self.assertEqual(row.image_path, str(rendered.path))
+        self.assertFalse(row._image_pill.isHidden())
+        self.assertIn("p3", self.window._page_caption.text())
 
     def test_failure_is_shown_and_asks_are_reenabled(self) -> None:
         self.window._thread = None

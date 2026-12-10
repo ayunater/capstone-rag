@@ -14,18 +14,25 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from src.chat import ChatSession
+from src.ui.suggestions import sample_questions
+from src.ui.theme import apply as apply_theme
 from src.ui.window import MainWindow
 
 
-def document_ids() -> list[str]:
-    """Every indexed document id, for the scope selector; empty if no index yet."""
+def index_overview() -> tuple[list[str], dict[str, int]]:
+    """Document ids and their indexed page counts; empty if no index yet."""
     try:
         from src import search
 
         index = search.load_index()
-        return sorted({record["doc_id"] for record in index.records})
     except Exception:
-        return []
+        return [], {}
+
+    pages: dict[str, set[int]] = {}
+    for record in index.records:
+        pages.setdefault(record["doc_id"], set()).add(int(record["page"]))
+    documents = sorted(pages)
+    return documents, {doc_id: len(found) for doc_id, found in pages.items()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,13 +53,17 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("capstone-rag")
     app.setStyle("Fusion")
+    apply_theme(app)
 
+    documents, pages = index_overview()
     window = MainWindow(
         session_factory=lambda: ChatSession(
             doc_id=args.doc, detailed=args.detailed
         ),
-        documents=document_ids(),
+        documents=documents,
         initial_doc=args.doc,
+        document_pages=pages,
+        suggestions=sample_questions(),
     )
     window.show()
 

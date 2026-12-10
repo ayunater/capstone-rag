@@ -45,30 +45,36 @@ finished app should not look like a copy of this.
 The reference has no answer pane, so this is the one place we depart: an answer keeps its text
 in the main column and the cited page image opens in a side panel, with the `[n]` markers
 clickable and scrolling that panel to the page. That is the feature the plan calls "page image
-beside the answer"; the renderer is built; the panel lands in week 4 on the chat window
-started in week 3.
+beside the answer"; the renderer and the panel are built; making the `[n]` markers in the
+answer clickable is still to come.
 
 ## Where the window is now (26 Dec)
 
-![The first window, 26 Dec](window-26-dec.png)
+![First screen: greeting, indexed documents and three questions from the sheet](window-empty-26-dec.png)
 
-The first slice is only the working part: a chat column and a cited-page column. It is not
-yet the reference layout, and the gap is worth writing down so the next pass is judged
-against the reference rather than against "it runs".
+![A real answer: source rows with page pills and thumbnails, cited page beside it](window-26-dec.png)
 
-| Reference element | 26 Dec window | Week |
+The first visual pass landed with the working window, not after it. What is there now and
+what the reference still has that we do not:
+
+| Reference element | 26 Dec window | Next |
 | --- | --- | --- |
-| Left nav: Documents, Ask, History, Settings | absent; the window opens straight into the conversation | 4 for Documents, Ask and Settings; 5 for History |
-| Two-line greeting: "Ask your PDFs" + one question | absent; the transcript is empty until the first question | 4 |
-| Suggestion cards, three sample questions | absent | 4 |
-| Recently used documents card, with page counts | only the scope combo, which lists document ids | 4 |
-| Source rows with document, page and thumbnail as pills | plain list rows below the transcript; the page image is in the right pane | 4 |
-| One rounded composer, scope inside it, send affordance | boxed text area, separate scope combo, blue Ask button | 6 |
-| Quiet card on a tinted page, generous spacing | splitters with hard 1 px borders, Qt's default type scale | 4 |
-| Answer text with the cited page beside it | done | 3 |
+| Left nav: Documents, Ask, History, Settings | present, with Ask selected; the other three open a short placeholder page | week 4 fills all three |
+| Two-line greeting: "Ask your PDFs" + one question | present | — |
+| Suggestion cards, three sample questions | present; each is a real question from `data/questions.jsonl`, one per tag, and clicking one sets the scope | — |
+| Recently used documents card, with page counts | "Indexed documents": count and the first three ids with page counts, in index order, not recency | week 4, once the library tracks opens |
+| Source rows with document, page and thumbnail as pills | present: marker, document, page pill, green `image` pill once the render lands, 34×44 thumbnail | clickable `[n]` markers in the answer text, week 4 |
+| One rounded composer, scope inside it, send affordance | rounded composer, but the scope is still a separate combo and Ask is a text button | week 6, once typing `@doc` replaces the combo |
+| Quiet card on a tinted page, generous spacing | adopted: one white card on `#eef1f5`, 14 px radii, hairline borders, one accent | — |
+| Answer text with the cited page beside it | done | — |
 
-So "started" means the answer path works end to end. The visual shell is the week-4 pass,
-and the composer that matches the reference waits for week 6, once the scope and
-attachment behaviour stop moving. The page pane is the one deliberate departure: the
-reference has no answer pane, and ours keeps it.
+Two things the screenshots hide: the source panel scrolls after three rows, and the page
+pane is taller than the conversation card while a page is shown. Both are fine on a 1260×820
+window and need a HiDPI check later.
+
+The gap is narrower than it was, but it is still a gap: the nav destinations are placeholders,
+history does not exist, and the composer is the last thing that should change, once scope
+behaviour has settled. Week 4 replaces the three placeholder pages; week 6 replaces the
+composer.
+
 

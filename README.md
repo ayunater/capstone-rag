@@ -205,7 +205,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-170 tests, about 3 s. Standard library only except the UI tests, which need PySide6 and run under Qt's offscreen platform (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+175 tests, about 3 s. Standard library only except the UI tests, which need PySide6 and run under Qt's offscreen platform (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -222,7 +222,7 @@ python -m unittest discover -s tests -v
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_ui.py` | window controls and document scope, blocks do not merge into the bold label, escaped question HTML, source rows and the refusal, image shown and attached to its row, failure re-enables Ask, worker streams then warns for a missing PDF |
+| `tests/test_ui.py` | window controls and document scope, empty state first, nav placeholders and return to Ask, suggestion fills scope and input, Clear returns to the greeting, blocks do not merge into the bold label, direct and streamed answer text stay at weight 400, escaped question HTML, source rows and the refusal, image shown and attached to its row, failure re-enables Ask, worker streams then warns for a missing PDF |
 
 ## What is verified (and what is not)
 
@@ -235,7 +235,7 @@ python -m unittest discover -s tests -v
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | `python -m src.ui` builds under the offscreen platform and ran live: "what is a process?" streamed to completion in 19.2 s with five source rows, then 3.6 s on the repeat; the answer body renders at weight 400, not bold; source [1]'s page replaced the pane when its render finished; a question with no sources shows the refusal instead of an image | HiDPI scaling; a packaged app; long conversations; keyboard-only navigation |
+| Desktop window | `python -m src.ui` builds under the offscreen platform and ran live: the greeting, indexed-documents card and three sheet questions fill the first screen; "what is a process?" streamed to completion in 21.2 s with five source rows, 4.9 s on the repeat; the answer body renders at weight 400; rows carry page pills and thumbnails and replace the pane on click; a question with no sources shows the refusal instead of an image | HiDPI scaling; a packaged app; long conversations; keyboard-only navigation |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 
@@ -536,33 +536,40 @@ same as the answer being right, which is why answers are still hand-read.
 
 ## Desktop window - started (26 Dec)
 
-`python -m src.ui` opens the chat surface: a chat column on the left and a cited-page column
-on the right. The window is a view over `ChatSession`, so the terminal and the window run the
-same retrieval and produce the same answer; the UI owns no retrieval logic of its own. The
-left nav, document list, settings page and history from `docs/ui-reference.md` are weeks 4–5.
+`python -m src.ui` opens the chat surface: a narrow nav, a chat card and a cited-page card on
+a tinted background. It is a view over `ChatSession`, so the terminal and the window run the
+same retrieval and produce the same answer; the UI owns no retrieval logic.
 
-**Ask and stream.** A question runs on an `AskThread`, so the window keeps painting while the
-4B model works. Pieces arrive as signals and are inserted as plain text; the question, the
-"Assistant" label and the source list are small HTML blocks, and the answer starts in a block
-set to normal weight, so the streamed text cannot inherit the bold label above it.
-Measured live on "what is a process?": 19.2 s to completion, five source rows; the same
-question again took 3.6 s from Ollama's prompt cache.
+**First screen.** The empty state is not blank. It carries the "Ask your PDFs" greeting, an
+"Indexed documents" card with the first ids and their page counts, and three suggestion
+cards. Each suggestion is a real question from `data/questions.jsonl`, one per tag
+(definition, figure, table), and clicking one sets that document's scope and fills the input.
+
+**Ask and stream.** A question runs on an `AskThread`, so the window keeps painting while
+the 4B model works. Pieces arrive as signals; the answer block is set to normal weight on
+every piece, because moving the cursor to `End` inherits the bold "Assistant" label above it
+— a bug the first version had and the screenshot check caught. Measured live on "what is a
+process?": 21.2 s to completion, five source rows; the same question again took 4.9 s from
+Ollama's prompt cache.
 
 **Cited pages.** After the answer, the same thread renders every cited page through
-`src.pageimage` and emits one image per page. The pane shows source [1]'s page when that
-render arrives, not whichever page finished first; clicking any source row swaps the pane to
-that page. A missing PDF or a failed render becomes a status-bar warning, so the thread never
-dies silently. A refusal has no sources and leaves the pane saying so.
+`src.pageimage` and emits one image per page. Each source is a row with a marker, the
+document, a page pill and — when the render lands — a 34×44 thumbnail and a green `image`
+pill. Source [1]'s page replaces the pane when that render arrives; clicking any row swaps
+the pane to that page. A refusal has no sources and says so.
 
 **Scope and reset.** The document selector is read at ask time and writes `session.doc_id`,
-which is the same switch as `--doc`. Clear starts a new session, which also drops the
-conversation history. Ctrl+Enter sends.
+which is the same switch as `--doc`. Clear starts a new session and returns to the greeting.
+Ctrl+Enter sends.
 
-PySide6-Essentials is pinned in `requirements.txt`; it is the widgets module only. The UI
-tests build the window under Qt's offscreen platform, so they run on a machine with no
-display, and `python -m src.ui --smoke` opens and closes the window without calling the model.
-The layout is still a first pass: there is no left nav or empty state yet. The gap against
-the reference, and the week each piece lands, is tabulated in `docs/ui-reference.md`.
+**Nav.** Documents, History and Settings are present because the reference is a three-zone
+layout, but each opens a short page saying what lands there and when; the registry is still
+on the command line. That is deliberate: a nav that is drawn but dead would be worse.
+
+`src/ui/theme.py` holds the one stylesheet and a light palette override — Fusion follows the
+Windows dark theme, which painted scroll-area viewports black under white cards. PySide6-
+Essentials is pinned in `requirements.txt`; the UI tests build the window under Qt's offscreen
+platform and `python -m src.ui --smoke` opens and closes it without calling the model.
 
 ## Next
 
@@ -571,12 +578,13 @@ sheet reached 29 questions on 15 Dec, and the ground-truth pass on 17 Dec signed
 expected page. 19 Dec started the page-image stage: `src/pageimage.py` renders a cited page
 to PNG, cached by document hash, DPI and page number, because the vector-figure finding
 proved embedded-image counts cannot find the figures that matter. `python -m src.answer
---images` already prints the rendered pages for an answer. The desktop window started on 26 Dec:
-`python -m src.ui` runs the same session as the terminal, streams the answer, lists the cited
-pages and shows source [1]'s page beside the text. Next is the rest of week 3: fix the biggest
-retrieval failure and record the rerun before and after, from the terminal and from the window.
-Week 4 adds the document list and the settings page with a Test button around this window;
-week 5 packaging, hardware fallback and storage; week 6 hooks in ColSmol and finishes the UI
+--images` already prints the rendered pages for an answer. The desktop window started on 26 Dec
+with its first visual pass: `python -m src.ui` runs the same session as the terminal, opens on
+the greeting with three questions from the sheet, streams the answer, and turns the cited pages
+into rows with pills and thumbnails beside the page image. Next is the rest of week 3: fix the
+biggest retrieval failure and record the rerun before and after, from the terminal and from the
+window. Week 4 fills the Documents, History and Settings nav pages; week 5 packaging, hardware
+fallback and storage; week 6 hooks in ColSmol and settles the composer
 (`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
