@@ -522,6 +522,7 @@ questions and a second tagger are still open.
 
 14 Dec is the buffer: fix the worst Phase 1 miss and expand the sheet to 25–30
 questions with five refusals. Then the UI, which is the only part of week 1 not built yet;
-the pipeline functions it needs already exist. January adds the page-image retriever:
+the pipeline functions it needs already exist, and the layout reference is
+`docs/ui-reference.md`. January adds the page-image retriever:
 `scripts/setup-vision.bat` installs CPU torch and prefetches ColSmol-500M and 256M, and
 `scripts/smoke_vision.py` checks that one real page encodes on this machine.
