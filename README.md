@@ -20,7 +20,7 @@ writing a chunk file when a document has none.
 | Search | cosine similarity over one NumPy matrix; no vector database |
 | Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
 | Answer model | `qwen3.5:4b` through the same local Ollama server; an API endpoint is a possible override, not a requirement |
-| UI | PySide6 6.12.1 (Essentials) desktop widgets; text, source rows and the cited page in one window |
+| UI | React 19 + Vite 8 in a pywebview window (Edge WebView2); CSS owns the layout, Python serves the API |
 
 ## Setup
 
@@ -28,12 +28,32 @@ writing a chunk file when a document has none.
 python -m venv .venv
 source .venv/Scripts/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+
+cd web
+npm install
+npm run build
 ```
 
 `requirements.txt` lists the direct dependencies with pins.
 `requirements.lock.txt` is the exact resolved set (`pip freeze`), use it if you need a byte-identical environment.
 
 Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` wheels.
+Node is needed only to build the front end; the packaged app runs on Python plus WebView2.
+
+**Desktop window.** `python -m src.desktop` serves `web/dist` on `127.0.0.1:48732` and opens it
+in a native pywebview window. `python -m src.server` alone serves the same build in a normal
+browser. `python -m src.desktop --dev` points the window at the Vite dev server on `:5173`
+while `python -m src.server --no-static` answers the API.
+
+**Windows build.** Two scripts, both of which rebuild the React app first:
+
+```bat
+build-desktop.bat      REM PyInstaller onedir -> dist\capstone-rag\capstone-rag.exe
+build-installer.bat    REM same build, then Inno Setup 6 -> dist\capstone-rag-Setup.exe
+```
+
+The bundled index is copied to `%LOCALAPPDATA%\capstone-rag\index` on first run, because
+`Program Files` is read-only. `CAPSTONE_RAG_HOME` moves that folder (the packaging test uses it).
 
 ### PowerShell shortcuts
 
@@ -74,8 +94,13 @@ capstone-rag/
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
   src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, lexical, answer, chat, library, pageimage
-  src/ui/              PySide6 window: chat column, source rows, cited-page pane, document scope
-  tests/               unittest suite; the UI tests need PySide6, the rest is standard library
+  src/server.py        loopback JSON + NDJSON API over ChatSession, and the static host
+  src/desktop.py       pywebview window around that server
+  web/                 React + Vite front end; web/dist is the committed build
+    scripts/shot.mjs   Edge screenshot check for the running window
+  desktop.py           PyInstaller entry point
+  capstone-rag.spec    PyInstaller spec (onedir); build-*.bat and installer.iss wrap it
+  tests/               unittest suite, standard library only (the API tests bind loopback)
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
     progress.md        report-ready description, decisions, viva answers
@@ -205,7 +230,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-175 tests, about 3 s. Standard library only except the UI tests, which need PySide6 and run under Qt's offscreen platform (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+167 tests, about 8 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -222,7 +247,7 @@ python -m unittest discover -s tests -v
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_ui.py` | window controls and document scope, empty state first, nav placeholders and return to Ask, suggestion fills scope and input, Clear returns to the greeting, blocks do not merge into the bold label, direct and streamed answer text stay at weight 400, escaped question HTML, source rows and the refusal, image shown and attached to its row, failure re-enables Ask, worker streams then warns for a missing PDF |
+| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused |
 
 ## What is verified (and what is not)
 
@@ -235,9 +260,9 @@ python -m unittest discover -s tests -v
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | `python -m src.ui` builds under the offscreen platform and ran live: the greeting, indexed-documents card and three sheet questions fill the first screen; "what is a process?" streamed to completion in 21.2 s with five source rows, 4.9 s on the repeat; the answer body renders at weight 400; rows carry page pills and thumbnails and replace the pane on click; a question with no sources shows the refusal instead of an image | HiDPI scaling; a packaged app; long conversations; keyboard-only navigation |
+| Desktop window | the React build was served by `src.server` and captured in real Edge at 1260×820: greeting, index card and three sheet questions; "what is a process?" produced five rows in 4.0 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); source [1]'s page opens in the pane, and a `[n]` marker or row swaps it; the packaged onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME`; `capstone-rag-Setup.exe` compiled (125 MB) | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
-| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
+| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -534,42 +559,55 @@ cited `liec-digital` p313 and p316 as well — the same phrase appears in the re
 chapter, and the answer mixed the two senses. A cited page being an expected page is not the
 same as the answer being right, which is why answers are still hand-read.
 
-## Desktop window - started (26 Dec)
+## Desktop window - React (26 Dec)
 
-`python -m src.ui` opens the chat surface: a narrow nav, a chat card and a cited-page card on
-a tinted background. It is a view over `ChatSession`, so the terminal and the window run the
-same retrieval and produce the same answer; the UI owns no retrieval logic.
+`python -m src.desktop` opens the window: a narrow nav, a chat card and a cited-page card on a
+tinted background. The front end is React + Vite in `web/`; Python serves the build on
+`127.0.0.1` and the page calls `src/server.py`, which drives the same `ChatSession` as the
+terminal. One retrieval path, one answer path; the window owns no retrieval logic.
 
-**First screen.** The empty state is not blank. It carries the "Ask your PDFs" greeting, an
-"Indexed documents" card with the first ids and their page counts, and three suggestion
-cards. Each suggestion is a real question from `data/questions.jsonl`, one per tag
-(definition, figure, table), and clicking one sets that document's scope and fills the input.
+![First screen: greeting, indexed documents and three questions from the sheet](docs/ui/web-empty-26-dec.png)
 
-**Ask and stream.** A question runs on an `AskThread`, so the window keeps painting while
-the 4B model works. Pieces arrive as signals; the answer block is set to normal weight on
-every piece, because moving the cursor to `End` inherits the bold "Assistant" label above it
-— a bug the first version had and the screenshot check caught. Measured live on "what is a
-process?": 21.2 s to completion, five source rows; the same question again took 4.9 s from
-Ollama's prompt cache.
+![An answer with source rows and the cited page beside it](docs/ui/web-answer-26-dec.png)
 
-**Cited pages.** After the answer, the same thread renders every cited page through
-`src.pageimage` and emits one image per page. Each source is a row with a marker, the
-document, a page pill and — when the render lands — a 34×44 thumbnail and a green `image`
-pill. Source [1]'s page replaces the pane when that render arrives; clicking any row swaps
-the pane to that page. A refusal has no sources and says so.
+**Why it changed.** The first pass was PySide6 and it worked, but every visual change meant
+QSS and repaint debugging, and the layout still trailed the reference. The shell moved to the
+same pattern as the other desktop project: a built web front end, a fixed loopback port and a
+pywebview/WebView2 window. CSS is the reason, not a claim that Qt could not do it. The Qt
+package and `src/ui/` were deleted in the same change; keeping both would mean two UIs to keep
+correct.
 
-**Scope and reset.** The document selector is read at ask time and writes `session.doc_id`,
-which is the same switch as `--doc`. Clear starts a new session and returns to the greeting.
-Ctrl+Enter sends.
+**First screen.** The greeting, an "Indexed documents" card with page counts, and three
+suggestion cards. Each suggestion is a real question from `data/questions.jsonl`, one per tag
+(definition, figure, table); clicking one scopes that PDF and fills the input without sending.
+
+**Ask and stream.** `POST /api/ask` returns newline-delimited JSON; the browser reads the byte
+stream and paints each piece, then the answer event, then one page event per cited page. There
+is no websocket and no second request. The stream is the one place the protocol bit: the
+handler defaulted to HTTP/1.0, where browsers ignore `Transfer-Encoding: chunked`, so the hex
+chunk length arrived as the first body line (`1e`, which parses as `1` followed by garbage).
+Setting HTTP/1.1 fixed it. Measured live on "what is a process?": 21.2 s cold, 4.0 s on the
+repeat, five source rows.
+
+**Cited pages.** Each row carries a marker, the document, a page pill, a 34×44 thumbnail
+rendered at 40 DPI and a green `image` pill once the render lands. Source [1]'s page opens in
+the pane when the answer arrives; clicking a row or a `[n]` marker in the answer swaps to that
+page. A refusal has no sources and clears the pane.
+
+**Scope and reset.** The select in the composer writes `session.doc_id` at ask time, the same
+switch as `--doc`. Clear starts a new session and returns to the greeting. Enter sends.
 
 **Nav.** Documents, History and Settings are present because the reference is a three-zone
-layout, but each opens a short page saying what lands there and when; the registry is still
-on the command line. That is deliberate: a nav that is drawn but dead would be worse.
+layout, but each opens a page saying what lands there in week 4. The registry is still on the
+command line. A nav that is drawn but dead would be worse.
 
-`src/ui/theme.py` holds the one stylesheet and a light palette override — Fusion follows the
-Windows dark theme, which painted scroll-area viewports black under white cards. PySide6-
-Essentials is pinned in `requirements.txt`; the UI tests build the window under Qt's offscreen
-platform and `python -m src.ui --smoke` opens and closes it without calling the model.
+**Check and package.** `web/scripts/shot.mjs` screenshots the running window through Edge for
+the visual check; the empty and answered states are in `docs/ui/`. `build-desktop.bat` produces
+`dist\capstone-rag\`, and `build-installer.bat` adds the Inno Setup installer. The app is
+onedir, not onefile: unpacking the corpus and runtime on every launch costs seconds. The frozen
+build copies its bundled index to `%LOCALAPPDATA%\capstone-rag\index` once, so imported PDFs
+and the page cache survive an upgrade. That copy does not yet merge a newer bundled corpus, so
+reinstalling over an old index keeps the old vectors until the folder is removed.
 
 ## Next
 
@@ -579,13 +617,14 @@ expected page. 19 Dec started the page-image stage: `src/pageimage.py` renders a
 to PNG, cached by document hash, DPI and page number, because the vector-figure finding
 proved embedded-image counts cannot find the figures that matter. `python -m src.answer
 --images` already prints the rendered pages for an answer. The desktop window started on 26 Dec
-with its first visual pass: `python -m src.ui` runs the same session as the terminal, opens on
-the greeting with three questions from the sheet, streams the answer, and turns the cited pages
-into rows with pills and thumbnails beside the page image. Next is the rest of week 3: fix the
-biggest retrieval failure and record the rerun before and after, from the terminal and from the
-window. Week 4 fills the Documents, History and Settings nav pages; week 5 packaging, hardware
-fallback and storage; week 6 hooks in ColSmol and settles the composer
-(`docs/ui-reference.md`).
+with its first visual pass, then moved from Qt to React + Vite in a pywebview window; the
+PyInstaller and Inno Setup pipeline was carried over from the other desktop project. It runs
+the same session as the terminal, opens on the greeting with three questions from the sheet,
+streams the answer, and turns the cited pages into rows with pills and thumbnails beside the
+page image. Next is the rest of week 3: fix the biggest retrieval failure and record the rerun
+before and after, from the terminal and from the window. Week 4 fills the Documents, History and
+Settings nav pages; week 5 finishes packaging (clean-machine install, installer size, hardware
+fallback, storage); week 6 hooks in ColSmol and settles the composer (`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
 PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the

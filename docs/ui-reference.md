@@ -50,31 +50,36 @@ answer clickable is still to come.
 
 ## Where the window is now (26 Dec)
 
-![First screen: greeting, indexed documents and three questions from the sheet](window-empty-26-dec.png)
+![First screen: greeting, indexed documents and three questions from the sheet](web-empty-26-dec.png)
 
-![A real answer: source rows with page pills and thumbnails, cited page beside it](window-26-dec.png)
+![A real answer: source rows with page pills and thumbnails, cited page beside it](web-answer-26-dec.png)
 
-The first visual pass landed with the working window, not after it. What is there now and
-what the reference still has that we do not:
+![The packaged build on first run: same screen, index copied from the bundle](web-packaged-26-dec.png)
+
+The first visual pass landed with the working window, not after it. On the same day the shell
+moved from PySide6 to React + Vite in a pywebview/WebView2 window; these screenshots are the
+React build, captured through Edge at 1260×820. The reason was iteration cost: CSS made the
+remaining layout work cheaper, while the Python pipeline stayed exactly where it was behind a
+loopback API. The Qt window was deleted, not kept as a second path.
 
 | Reference element | 26 Dec window | Next |
 | --- | --- | --- |
 | Left nav: Documents, Ask, History, Settings | present, with Ask selected; the other three open a short placeholder page | week 4 fills all three |
 | Two-line greeting: "Ask your PDFs" + one question | present | — |
-| Suggestion cards, three sample questions | present; each is a real question from `data/questions.jsonl`, one per tag, and clicking one sets the scope | — |
+| Suggestion cards, three sample questions | present; each is a real question from `data/questions.jsonl`, one per tag, and clicking one sets the scope and fills the input | — |
 | Recently used documents card, with page counts | "Indexed documents": count and the first three ids with page counts, in index order, not recency | week 4, once the library tracks opens |
-| Source rows with document, page and thumbnail as pills | present: marker, document, page pill, green `image` pill once the render lands, 34×44 thumbnail | clickable `[n]` markers in the answer text, week 4 |
-| One rounded composer, scope inside it, send affordance | rounded composer, but the scope is still a separate combo and Ask is a text button | week 6, once typing `@doc` replaces the combo |
-| Quiet card on a tinted page, generous spacing | adopted: one white card on `#eef1f5`, 14 px radii, hairline borders, one accent | — |
-| Answer text with the cited page beside it | done | — |
+| Source rows with document, page and thumbnail as pills | present: marker, document, page pill, green `image` pill once the render lands, 34×44 thumbnail rendered at 40 DPI | — |
+| One rounded composer, scope inside it, send affordance | rounded composer with the scope select inside it and an icon send button | week 6, once typing `@doc` replaces the select |
+| Quiet card on a tinted page, generous spacing | adopted: one white card on `#eef1f5`, 18 px card radii, hairline borders, one accent | — |
+| Answer text with the cited page beside it | done; `[n]` markers are buttons that open their page | — |
 
-Two things the screenshots hide: the source panel scrolls after three rows, and the page
-pane is taller than the conversation card while a page is shown. Both are fine on a 1260×820
-window and need a HiDPI check later.
+Two things the screenshots hide: long conversations scroll inside the main card, and the page
+pane scrolls a tall page rather than shrinking it. Both need a HiDPI check later.
 
 The gap is narrower than it was, but it is still a gap: the nav destinations are placeholders,
 history does not exist, and the composer is the last thing that should change, once scope
 behaviour has settled. Week 4 replaces the three placeholder pages; week 6 replaces the
-composer.
+composer. The desktop build and its installer are wired now, but the installer still has to be
+run on a clean machine in week 5.
 
 

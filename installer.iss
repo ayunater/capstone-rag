@@ -1,0 +1,39 @@
+; Inno Setup 6 script for capstone-rag.
+; build-installer.bat builds dist\capstone-rag\ with PyInstaller first, then compiles this file.
+#define AppName "capstone-rag"
+#define AppExe  "capstone-rag.exe"
+#define AppVersion "0.1"
+
+[Setup]
+AppId={{5B0F2C8E-7A41-4E93-9C2D-6F1A8B3D7E05}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher=Ayush Pansare
+DefaultDirName={autopf}\{#AppName}
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+OutputDir=dist
+OutputBaseFilename=capstone-rag-Setup
+UninstallDisplayIcon={app}\{#AppExe}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+; installs just for you (no admin prompt); the installer offers "for all users" as a choice
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
+
+[Files]
+Source: "dist\capstone-rag\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
+
+; Your index copy and page cache live in %LOCALAPPDATA%\capstone-rag and are
+; deliberately NOT removed on uninstall: re-embedding 5,988 chunks is minutes.

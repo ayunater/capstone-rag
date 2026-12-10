@@ -3,7 +3,7 @@
 The cards are not invented copy: each one is a real question from
 ``data/questions.jsonl``, one per tag, with the document the sheet expects. When
 the sheet is missing (a fresh checkout without the corpus), the app still opens
-with the greeting and the document card, just no suggestions.
+with the greeting, just no suggestions.
 """
 
 from __future__ import annotations

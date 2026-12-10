@@ -24,6 +24,13 @@ index/
 *.npy
 *.npz
 
+# React front end: dependencies are installed, web/dist is committed
+web/node_modules/
+
+# PyInstaller / Inno Setup output
+/dist/
+/build/
+
 # Editor / OS
 .vscode/
 .idea/

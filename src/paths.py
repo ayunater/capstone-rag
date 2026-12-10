@@ -20,6 +20,7 @@ test (or before the UI starts) is enough.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -27,9 +28,34 @@ APP_NAME = "capstone-rag"
 HOME_ENV = "CAPSTONE_RAG_HOME"
 
 
+def is_frozen() -> bool:
+    """True inside a PyInstaller build, where the code lives in a temp folder."""
+    return bool(getattr(sys, "frozen", False))
+
+
 def project_root() -> Path:
-    """The folder containing ``src/`` and ``data/``."""
+    """The folder containing ``src/`` and ``data/`` in a source checkout."""
     return Path(__file__).resolve().parent.parent
+
+
+def resource_root() -> Path:
+    """Read-only files that ship with the app.
+
+    In a source checkout that is the project folder. PyInstaller unpacks a
+    one-file build (and the data of an onedir build) under ``sys._MEIPASS``,
+    so that is where ``web/dist``, ``data/`` and the seed ``index/`` live.
+    """
+    base = getattr(sys, "_MEIPASS", None)
+    return Path(base) if base else project_root()
+
+
+def web_dist() -> Path:
+    """The built React app served by ``src.server`` and opened by ``src.desktop``."""
+    return resource_root() / "web" / "dist"
+
+
+def data_file(name: str) -> Path:
+    return resource_root() / "data" / name
 
 
 def data_dir() -> Path:
@@ -61,7 +87,29 @@ def settings_file() -> Path:
 
 
 def index_dir() -> Path:
-    return project_root() / "index"
+    """The writable index.
+
+    A source checkout keeps it in the project. An installed app cannot write
+    next to the executable, so it uses the per-user folder and seeds it from
+    the copy bundled with the app the first time it is needed.
+    """
+    if not is_frozen():
+        return project_root() / "index"
+
+    target = data_dir() / "index"
+    _seed_index(target)
+    return target
+
+
+def _seed_index(target: Path) -> None:
+    vectors = target / "vectors"
+    if vectors.is_dir() and any(vectors.glob("*.npz")):
+        return
+
+    seed = resource_root() / "index"
+    if not seed.is_dir():
+        return
+    shutil.copytree(seed, target, dirs_exist_ok=True)
 
 
 def chunks_dir() -> Path:
@@ -81,11 +129,11 @@ def pages_dir() -> Path:
 
 def pdfs_dir() -> Path:
     """Local PDFs; git-ignored because they are large and mostly third-party."""
-    return project_root() / "data" / "pdfs"
+    return resource_root() / "data" / "pdfs"
 
 
 def sources_file() -> Path:
-    return project_root() / "data" / "sources.json"
+    return resource_root() / "data" / "sources.json"
 
 
 def ensure(directory: Path) -> Path:

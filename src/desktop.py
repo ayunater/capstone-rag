@@ -1,0 +1,107 @@
+"""Open the desktop window: a local server plus Edge WebView2 through pywebview.
+
+    python -m src.desktop
+    python -m src.desktop --dev      # window on the Vite dev server (:5173)
+    python -m src.desktop --port 8765
+
+The window is a browser view over ``127.0.0.1``. Python still owns retrieval,
+Ollama and page rendering; the React build only calls the loopback API, so
+there is no second pipeline and no Node runtime in the packaged app.
+
+Why a local server and not ``file://``: the build loads ES modules, which
+browsers block on ``file://``. The port is fixed for the installed app because
+the browser stores the conversation session per origin.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+import urllib.error
+import urllib.request
+
+from src import paths
+from src.server import serve
+
+APP_PORT = 48732
+DEV_PORT = 8765
+DEV_URL = "http://127.0.0.1:5173/"
+
+
+def healthy(port: int, timeout: float = 0.7) -> bool:
+    """Is a capstone-rag API already listening on this port?"""
+    try:
+        url = f"http://127.0.0.1:{port}/api/health"
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return response.status == 200
+    except (OSError, urllib.error.URLError, ValueError):
+        return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Open the capstone-rag window.")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=APP_PORT,
+        help=f"loopback API port for this window (default {APP_PORT})",
+    )
+    parser.add_argument(
+        "--dev",
+        action="store_true",
+        help="open the Vite dev server on :5173; start `python -m src.server --no-static` first",
+    )
+    args = parser.parse_args(argv)
+
+    server = None
+    if args.dev:
+        if not healthy(DEV_PORT):
+            print(
+                "The API is not running on 8765. Start `python -m src.server --no-static` "
+                "and `npm run dev` in web/, then retry.",
+                file=sys.stderr,
+            )
+            return 2
+        url = DEV_URL
+    else:
+        dist = paths.web_dist()
+        if not (dist / "index.html").is_file():
+            print(
+                "web/dist is missing. Run `npm install && npm run build` in web/ first.",
+                file=sys.stderr,
+            )
+            return 2
+        url = f"http://127.0.0.1:{args.port}/"
+        if not healthy(args.port):
+            server = serve(port=args.port, static_dir=dist)
+            threading.Thread(
+                target=server.serve_forever, name="capstone-api", daemon=True
+            ).start()
+
+    try:
+        import webview
+    except ImportError:
+        print("pywebview is not installed; run `pip install pywebview`.", file=sys.stderr)
+        if server is not None:
+            server.server_close()
+        return 2
+
+    try:
+        webview.create_window(
+            "capstone-rag",
+            url,
+            width=1280,
+            height=840,
+            min_size=(900, 620),
+        )
+        webview.start()
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

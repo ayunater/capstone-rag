@@ -25,10 +25,12 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | Answer | 4B model writes the reply from the retrieved pages, cites pages | done |
 
 The backend is plain functions (`ask(question)` returns answer + sources); `src.chat` wraps
-that in a session, and `src.library` adds a PDF to the same index. The desktop window
-(`src/ui`) started on 26 Dec as a view over that session: nav, greeting with real questions
-from the sheet, streamed chat, source rows with page pills and the cited page beside the text.
-The Documents, History and Settings pages, packaging and ColSmol land in the weeks that follow.
+that in a session, and `src.library` adds a PDF to the same index. The desktop window started
+on 26 Dec as a React + Vite front end (`web/`) served by `src/server.py` and shown through
+pywebview in a WebView2 window (`src/desktop.py`): nav, greeting with real questions from the
+sheet, streamed chat, source rows with page pills and the cited page beside the text. The
+Documents, History and Settings pages, the clean-machine install and ColSmol land in the weeks
+that follow.
 
 ## 2. What is built
 
@@ -48,8 +50,11 @@ The Documents, History and Settings pages, packaging and ColSmol land in the wee
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/ui/` | 1,267 | PySide6 shell: nav, greeting with three sheet questions, streamed transcript, source rows with page pills and thumbnails, cited-page pane, document scope; `AskThread` keeps retrieval and rendering off the UI thread |
-| `tests/` | 17 files | 175 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the desktop window |
+| `src/server.py` | 380 | the window's seam: health, documents, suggestions, `POST /api/ask` as newline-delimited JSON, page PNGs with an optional thumbnail DPI, static `web/dist`, path-traversal refusal |
+| `src/desktop.py` | 107 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin |
+| `web/` | 1,902 | React + Vite: nav, greeting and three sheet questions, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane, scope select, placeholder pages; CSS theme |
+| `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
+| `tests/` | 14 test files | 167 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
@@ -224,18 +229,18 @@ renderer never calls ColSmol and ColSmol never renders, so the panel works befor
 stack is installed and the two can be scored separately.
 
 **t. The desktop window is a view over the session, not a second pipeline.**
-`src/ui` owns widgets and threads only. `AskThread` calls `ChatSession.ask` with the same
-`on_text` callback the terminal uses, then renders cited pages through `src.pageimage`, so
-there is one retrieval path and one answer path to test and score. The first screen is built
-from data, not copy: the three suggestion cards are real questions from `data/questions.jsonl`,
-one per tag, and the document card counts what the index actually holds. Streamed text is
-inserted as plain text and only the fixed labels as HTML; the answer format is re-applied to
-every piece, because a cursor moved to `End` inherits the bold label above it. The stylesheet
-sets a light palette as well as colours: Fusion follows the Windows dark theme, which painted
-scroll-area viewports black under white cards. Qt is pinned to PySide6-Essentials: widgets are
-the whole surface, so Addons and WebEngine would be hundreds of megabytes of dead weight. The
-UI tests build the window under the offscreen platform, so a machine with no display can still
-run the suite.
+The front end is React + Vite in `web/`, but it holds no retrieval logic: `src/server.py` wraps
+the same `ChatSession` the terminal uses and streams pieces, the answer and one page event per
+cited page as NDJSON. So there is one retrieval path and one answer path to test and score, and
+the API tests need no model. The first screen is built from data, not copy: the three suggestion
+cards are real questions from `data/questions.jsonl`, one per tag, and the document card counts
+what the index actually holds. The renderer and the pane stay Python: a page request renders
+through `src.pageimage` and returns PNG bytes. The shell is pywebview/WebView2 rather than
+Electron, because the backend is already Python and a Node runtime would duplicate it. It is
+onedir, not onefile, because unpacking the corpus and Python runtime on every launch costs
+seconds; the bundled index is copied once to the per-user data folder, since `Program Files` is
+read-only. The UI is checked by screenshot through Edge (`web/scripts/shot.mjs`) rather than Qt's
+offscreen mode, so the visual check exercises the real browser engine.
 
 ## 4. What was carried over from Readora
 
@@ -246,7 +251,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 175 checks; standard library except the UI tests, which need PySide6 | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 167 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -417,7 +422,8 @@ the repo still records exactly what the index was built from.
 | 17 Dec | ground-truth sheet: 40 page rows with image count and text length per page | done |
 | 18 Dec | vector-figure finding; render decision recorded | done |
 | 19 Dec | page renderer built and measured; Phase 1 scores frozen for the report | done |
-| 26 Dec | desktop window started in PySide6, with the first visual pass: nav, greeting and three sheet questions, streamed chat, source rows with pills and thumbnails, cited page beside the answer | done, 21.2 s and five sources on a live question |
+| 26 Dec | desktop window started with its first visual pass: nav, greeting and three sheet questions, streamed chat, source rows with pills and thumbnails, cited page beside the answer | done, 21.2 s and five sources on a live question |
+| 27 Dec | shell moved from PySide6 to React + Vite served by a loopback API and shown in pywebview; clickable `[n]`, thumbnails at 40 DPI, PyInstaller onedir build and Inno Setup installer | done, 4.0 s cached repeat; packaged exe served and seeded its index; installer compiled |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet

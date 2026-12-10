@@ -28,7 +28,7 @@ from src.answer import Answer, ask
 from src.ollama import OllamaError
 from src.search import SearchError, SearchIndex, load_index, search_pages
 
-QUESTIONS = paths.project_root() / "data" / "questions.jsonl"
+QUESTIONS = paths.data_file("questions.jsonl")
 
 TAGS = (
     "definition",
