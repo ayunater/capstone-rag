@@ -205,7 +205,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-169 tests, about 3 s. Standard library only except the UI tests, which need PySide6 and run under Qt's offscreen platform (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+170 tests, about 3 s. Standard library only except the UI tests, which need PySide6 and run under Qt's offscreen platform (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -235,7 +235,7 @@ python -m unittest discover -s tests -v
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | `python -m src.ui` builds under the offscreen platform and ran live: "what is a process?" streamed to completion in 19.2 s with five source rows; source [1]'s page replaced the pane when its render finished; a question with no sources shows the refusal instead of an image | HiDPI scaling; a packaged app; long conversations; keyboard-only navigation |
+| Desktop window | `python -m src.ui` builds under the offscreen platform and ran live: "what is a process?" streamed to completion in 19.2 s with five source rows, then 3.6 s on the repeat; the answer body renders at weight 400, not bold; source [1]'s page replaced the pane when its render finished; a question with no sources shows the refusal instead of an image | HiDPI scaling; a packaged app; long conversations; keyboard-only navigation |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 
@@ -543,9 +543,10 @@ left nav, document list, settings page and history from `docs/ui-reference.md` a
 
 **Ask and stream.** A question runs on an `AskThread`, so the window keeps painting while the
 4B model works. Pieces arrive as signals and are inserted as plain text; the question, the
-"Assistant" label and the source list are small HTML blocks, and each block starts with a
-reset character format, so the streamed answer cannot inherit the bold label above it.
-Measured live on "what is a process?": 19.2 s to completion, five source rows.
+"Assistant" label and the source list are small HTML blocks, and the answer starts in a block
+set to normal weight, so the streamed text cannot inherit the bold label above it.
+Measured live on "what is a process?": 19.2 s to completion, five source rows; the same
+question again took 3.6 s from Ollama's prompt cache.
 
 **Cited pages.** After the answer, the same thread renders every cited page through
 `src.pageimage` and emits one image per page. The pane shows source [1]'s page when that

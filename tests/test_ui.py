@@ -120,6 +120,22 @@ class UiTest(unittest.TestCase):
         self.assertNotIn("What is a process?Assistant", text)
         self.assertGreaterEqual(self.window._transcript.document().blockCount(), 2)
 
+    def test_answer_text_is_normal_weight_after_the_bold_label(self) -> None:
+        self.window._append_html(question_block("What is a process?"))
+        self.window._append_html(answer_header("fake-model"))
+        self.window._begin_plain_block()
+        self.window._transcript.insertPlainText("An answer in normal weight.")
+
+        block = self.window._transcript.document().lastBlock()
+        weights = set()
+        iterator = block.begin()
+        while not iterator.atEnd():
+            fragment = iterator.fragment()
+            if fragment.isValid() and fragment.text().strip():
+                weights.add(fragment.charFormat().fontWeight())
+            iterator += 1
+        self.assertEqual(weights, {400})  # QFont.Normal, not the label's 700
+
     def test_question_html_is_escaped(self) -> None:
         fragment = question_block("<b>not markup</b>")
         self.assertIn("&lt;b&gt;", fragment)

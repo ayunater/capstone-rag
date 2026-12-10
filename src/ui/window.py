@@ -14,7 +14,14 @@ import time
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QPixmap, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtGui import (
+    QFont,
+    QKeySequence,
+    QPixmap,
+    QShortcut,
+    QTextCharFormat,
+    QTextCursor,
+)
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -227,6 +234,16 @@ class MainWindow(QMainWindow):
         bar = self._transcript.verticalScrollBar()
         bar.setValue(bar.maximum())
 
+    def _begin_plain_block(self) -> None:
+        """Start a block that is explicitly normal weight, not inherited bold."""
+        cursor = self._transcript.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        cursor.insertBlock()
+        fmt = QTextCharFormat()
+        fmt.setFontWeight(QFont.Normal)
+        cursor.setCharFormat(fmt)
+        self._transcript.setTextCursor(cursor)
+
     def _submit(self) -> None:
         if self._thread is not None and self._thread.isRunning():
             return
@@ -242,11 +259,7 @@ class MainWindow(QMainWindow):
         self._ask.setEnabled(False)
         self._append_html(question_block(question))
         self._append_html(answer_header())
-        cursor = self._transcript.textCursor()
-        cursor.movePosition(QTextCursor.End)
-        cursor.insertBlock()
-        cursor.setCharFormat(QTextCharFormat())  # do not inherit the bold label
-        self._transcript.setTextCursor(cursor)
+        self._begin_plain_block()
         self._rows.clear()
         self._images.clear()
         self._first_key = None

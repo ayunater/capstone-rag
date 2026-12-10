@@ -49,7 +49,7 @@ weeks that follow.
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
 | `src/ui/` | 570 | PySide6 window: transcript, streamed answer, source rows, cited-page pane, document scope; `AskThread` keeps retrieval and rendering off the UI thread |
-| `tests/` | 17 files | 169 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the desktop window |
+| `tests/` | 17 files | 170 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the desktop window |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
@@ -228,11 +228,11 @@ stack is installed and the two can be scored separately.
 `on_text` callback the terminal uses, then renders cited pages through `src.pageimage`, so
 there is one retrieval path and one answer path to test and score. Streamed text is inserted
 as plain text and only the fixed labels as HTML, which keeps a model reply containing `<` or
-`&` from breaking the transcript, and every new block resets its character format so the
-answer does not inherit the bold label. Qt is pinned to PySide6-Essentials: widgets are the
-whole surface, so Addons and WebEngine would be hundreds of megabytes of dead weight. The UI
-tests build the window under the offscreen platform, so a machine with no display can still
-run the suite.
+`&` from breaking the transcript, and the answer block is set to normal weight, because a
+default `QTextCharFormat` inherits the bold label rather than clearing it. Qt is pinned to
+PySide6-Essentials: widgets are the whole surface, so Addons and WebEngine would be hundreds
+of megabytes of dead weight. The UI tests build the window under the offscreen platform, so a
+machine with no display can still run the suite.
 
 ## 4. What was carried over from Readora
 
@@ -243,7 +243,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 169 checks; standard library except the UI tests, which need PySide6 | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 170 checks; standard library except the UI tests, which need PySide6 | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
