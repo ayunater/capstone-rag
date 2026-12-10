@@ -3,7 +3,7 @@
 ![Stratify web app](ui/reference-stratify.png)
 
 Screenshot of the Stratify web app (<https://stratify.com>), kept as a layout reference for the
-end-of-December UI work. Reference only: no assets, fonts, icons or copy are reused, and the
+December–January UI work. Reference only: no assets, fonts, icons or copy are reused, and the
 finished app should not look like a copy of this.
 
 ## What is worth taking
@@ -47,3 +47,28 @@ in the main column and the cited page image opens in a side panel, with the `[n]
 clickable and scrolling that panel to the page. That is the feature the plan calls "page image
 beside the answer"; the renderer is built; the panel lands in week 4 on the chat window
 started in week 3.
+
+## Where the window is now (26 Dec)
+
+![The first window, 26 Dec](window-26-dec.png)
+
+The first slice is only the working part: a chat column and a cited-page column. It is not
+yet the reference layout, and the gap is worth writing down so the next pass is judged
+against the reference rather than against "it runs".
+
+| Reference element | 26 Dec window | Week |
+| --- | --- | --- |
+| Left nav: Documents, Ask, History, Settings | absent; the window opens straight into the conversation | 4 for Documents, Ask and Settings; 5 for History |
+| Two-line greeting: "Ask your PDFs" + one question | absent; the transcript is empty until the first question | 4 |
+| Suggestion cards, three sample questions | absent | 4 |
+| Recently used documents card, with page counts | only the scope combo, which lists document ids | 4 |
+| Source rows with document, page and thumbnail as pills | plain list rows below the transcript; the page image is in the right pane | 4 |
+| One rounded composer, scope inside it, send affordance | boxed text area, separate scope combo, blue Ask button | 6 |
+| Quiet card on a tinted page, generous spacing | splitters with hard 1 px borders, Qt's default type scale | 4 |
+| Answer text with the cited page beside it | done | 3 |
+
+So "started" means the answer path works end to end. The visual shell is the week-4 pass,
+and the composer that matches the reference waits for week 6, once the scope and
+attachment behaviour stop moving. The page pane is the one deliberate departure: the
+reference has no answer pane, and ours keeps it.
+

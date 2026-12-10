@@ -561,6 +561,8 @@ conversation history. Ctrl+Enter sends.
 PySide6-Essentials is pinned in `requirements.txt`; it is the widgets module only. The UI
 tests build the window under Qt's offscreen platform, so they run on a machine with no
 display, and `python -m src.ui --smoke` opens and closes the window without calling the model.
+The layout is still a first pass: there is no left nav or empty state yet. The gap against
+the reference, and the week each piece lands, is tabulated in `docs/ui-reference.md`.
 
 ## Next
 
