@@ -308,34 +308,49 @@ copying its structure would add folders without adding function.
     corrected to p32 and p33. Writing the evidence note for every expected page is what
     made the mistake visible instead of silently scoring the model as wrong.
 
+14. **The same phrase in two documents passes the citation check and still gets the answer
+    wrong.** q16 asks what a race condition is. Retrieval put the OSTEP threads pages in the
+    top five and the answer cited `ostep-threads-intro` p13, so the scorer counted it. It also
+    cited `liec-digital` p313 and p316: the relay chapter uses "race condition" for a circuit
+    settling unpredictably at power-up, and the answer blended the hardware sense into the
+    software definition. Citation accuracy is necessary, not sufficient; answers are still
+    read by hand. Candidate fixes are a per-document tie-break when the top pages disagree, or
+    naming the source document in the prompt so the model can prefer the domain — neither is
+    built.
+15. **Doubling the sheet moved Hit@1 by nothing.** The 15-question baseline and the
+    29-question run both land on 46% at rank 1; MRR slipped from 0.71 to 0.69 and Hit@5 stayed
+    at 100%. The additions are not padding — four come from `liec-digital`, which had no
+    questions before, and the worst new case (latch vs flip-flop, rank 4) is a genuine
+    multi-page comparison. The stable number is the useful part: the first tranche was not an
+    easy sample, and the second did not flatter it.
+
 ### Phase 1 baseline, 12 Dec
 
-Fifteen questions (13 answerable, 2 absent-topic) are in `data/questions.jsonl`; each
+Twenty-nine questions (24 answerable, 5 absent-topic) are in `data/questions.jsonl`; each
 expected page carries a note saying what on the page answers it, written before the run.
 `python -m src.evaluate` measures retrieval, and `--answers` also calls the model to score
 whether a cited page was expected and whether absent-topic questions were refused.
 
 | Tag | n | Hit@1 | Hit@5 | MRR | Cited | Refused |
 | --- | --- | --- | --- | --- | --- | --- |
-| definition | 4 | 2/4 | 4/4 | 0.71 | 4/4 | — |
-| compare | 3 | 1/3 | 3/3 | 0.67 | 3/3 | — |
-| mechanism | 2 | 1/2 | 2/2 | 0.67 | 2/2 | — |
-| figure | 2 | 0/2 | 2/2 | 0.50 | 2/2 | — |
-| procedure | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
-| table | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
-| refusal | 0 | — | — | — | — | 2/2 |
-| **overall** | **13** | **6/13 (46%)** | **13/13 (100%)** | **0.71** | **13/13** | **2/2** |
+| definition | 7 | 3/7 | 7/7 | 0.67 | 7/7 | — |
+| compare | 4 | 1/4 | 4/4 | 0.56 | 4/4 | — |
+| mechanism | 4 | 3/4 | 4/4 | 0.83 | 4/4 | — |
+| figure | 3 | 0/3 | 3/3 | 0.50 | 3/3 | — |
+| procedure | 3 | 3/3 | 3/3 | 1.00 | 3/3 | — |
+| table | 3 | 1/3 | 3/3 | 0.61 | 3/3 | — |
+| refusal | 0 | — | — | — | — | 5/5 |
+| **overall** | **24** | **11/24 (46%)** | **24/24 (100%)** | **0.69** | **24/24** | **5/5** |
 
 The honest headline is Hit@1 46%, not Hit@5 100%: every expected page was somewhere in
-the prompt, but half the time another page was ranked first. The figure tag is the clearest
-pattern (rank 2 both times): "states" pulls TCP connection states, and the OSI question's
-canonical picture is p32 while the layer names run through p33. Both answers still cited an
-expected page, so the model saw the material even when the ranking was not ideal. For q08
-the answer reconstructs six layer names from text and says the physical layer is not named;
-the complete stack is only in the figure, which is the January case. Retrieval takes
-40–540 ms; a streamed answer takes about 14 s on CPU. This is the before column for the
-19 Dec milestone. The 25–30 question expansion and the second tagger are still open, so it
-is a baseline, not a final score.
+the prompt, but another page was ranked first in 13 of 24 cases. The figure tag is the clearest
+pattern — 0/3 at rank 1, rank 2 every time: "states" pulls TCP connection states, and the OSI
+question's canonical picture is p32 while the layer names run through p33. Both answers still
+cited an expected page, so the model saw the material even when the ranking was not ideal. For
+q08 the answer reconstructs six layer names from text and says the physical layer is not named;
+the complete stack is only in the figure, which is the January case. Retrieval takes 40–540 ms;
+a streamed answer takes about 13 s on CPU. This is the before column for the 19 Dec milestone.
+A second tagger is still open, so it is a baseline, not a final score.
 
 ## 6. Corpus and licensing
 
@@ -359,7 +374,7 @@ the repo still records exactly what the index was built from.
 | 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; index rebuilt | done, five draft questions unchanged |
 | 10 Dec | chat with follow-up retrieval, per-PDF scope, user PDF import, streamed answers, profile shortcuts | done |
 | 11 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid` | done, p6 30 → 3 |
-| 12 Dec | tagged question sheet (15 questions with evidence notes), Phase 1 scorer, baseline recorded | done, ahead of the 19 Dec milestone |
+| 12 Dec | tagged question sheet expanded to 29 questions with evidence notes, Phase 1 scorer, baseline recorded | done, ahead of the 19 Dec milestone |
 
 The week closed on 12 Dec with the Phase 1 baseline recorded. 14 Dec is the buffer: fix the
 worst Phase 1 miss and start the 25–30 question expansion. The UI is the remaining week-1
@@ -367,13 +382,14 @@ item and belongs to the end-of-December block.
 
 ## 8. Known limits (say these before an examiner finds them)
 
-- Retrieval has only been measured on 15 questions with hand-checked pages (13 answerable,
-  2 absent-topic). The full set is now in the prompt (13/13 inside top 5), but another page
-  was ranked first in 7 of 13 cases, so Hit@1 is 46% and MRR 0.71. Those questions were
-  written by the author after reading the corpus, so this is a baseline, not a blind
-  benchmark; 25–30 questions and an independent tagger on 19 Dec are the real measurement.
-  Two refusals are too few to claim an abstention rate, and q08's OSI answer is reconstructed
-  from p33 prose because the complete stack exists only in the p32 figure.
+- Retrieval has only been measured on 29 questions with hand-checked pages (24 answerable,
+  5 absent-topic). The full set is now in the prompt (24/24 inside top 5), but another page was
+  ranked first in 13 of 24 cases, so Hit@1 is 46% and MRR 0.69. Those questions were written by
+  the author after reading the corpus, so this is a baseline, not a blind benchmark; an
+  independent tagger is still the missing measurement. Five refusals is better than two but
+  still small, and q08's OSI answer is reconstructed from p33 prose because the complete stack
+  exists only in the p32 figure. One answered question was wrong on the right page (q16, see
+  finding 14), so citation accuracy alone does not certify an answer.
 - Ranking is sensitive to wording, and "diagram" used to be the strongest single offender.
   The hybrid ranker (BM25 + cosine, repeated-term gate) fixes the original question: p6 moves
   from rank 30 to 3 and `liec-digital` p349 disappears, so the blocked-state definition is in

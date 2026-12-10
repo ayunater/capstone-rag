@@ -228,7 +228,7 @@ python -m unittest discover -s tests -v
 | Chunker | 5,988 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
 | Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
-| Search | 15 tagged questions: 13/13 expected pages inside top 5 and 6/13 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | 25–30 question set and second tagger (19 Dec); paraphrase-heavy or non-English questions |
+| Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
@@ -495,28 +495,35 @@ model actually used and checks whether one points at an expected page — a page
 prompt is not the same as a page being cited. Refusal questions score only whether the reply
 is exactly `Not in the documents.` Nothing here judges prose quality; that stays hand-scored.
 
-Fifteen questions are in the first tranche: 13 answerable across definition, procedure,
-mechanism, table, figure and compare, plus 2 absent topics. Q08 is deliberate: the OSI stack
-is Figure 1.13 on p32, while the layer names are mostly in the prose on p33, so both pages
-are acceptable. That is a January page-image case, not something the text score should hide.
+Twenty-nine questions are in the sheet: 24 answerable across definition, procedure,
+mechanism, table, figure and compare, plus 5 absent topics. Every expected page was opened and
+quoted before the question was written down, and each note says what on the page answers it.
+Q08 is deliberate: the OSI stack is Figure 1.13 on p32, while the layer names are mostly in the
+prose on p33, so both pages are acceptable. That is a January page-image case, not something
+the text score should hide.
 
 | Tag | n | Hit@1 | Hit@5 | MRR | Cited | Refused |
 | --- | --- | --- | --- | --- | --- | --- |
-| definition | 4 | 2/4 | 4/4 | 0.71 | 4/4 | — |
-| compare | 3 | 1/3 | 3/3 | 0.67 | 3/3 | — |
-| mechanism | 2 | 1/2 | 2/2 | 0.67 | 2/2 | — |
-| figure | 2 | 0/2 | 2/2 | 0.50 | 2/2 | — |
-| procedure | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
-| table | 1 | 1/1 | 1/1 | 1.00 | 1/1 | — |
-| refusal | 0 | — | — | — | — | 2/2 |
-| **overall** | **13** | **6/13 (46%)** | **13/13 (100%)** | **0.71** | **13/13** | **2/2** |
+| definition | 7 | 3/7 | 7/7 | 0.67 | 7/7 | — |
+| compare | 4 | 1/4 | 4/4 | 0.56 | 4/4 | — |
+| mechanism | 4 | 3/4 | 4/4 | 0.83 | 4/4 | — |
+| figure | 3 | 0/3 | 3/3 | 0.50 | 3/3 | — |
+| procedure | 3 | 3/3 | 3/3 | 1.00 | 3/3 | — |
+| table | 3 | 1/3 | 3/3 | 0.61 | 3/3 | — |
+| refusal | 0 | — | — | — | — | 5/5 |
+| **overall** | **24** | **11/24 (46%)** | **24/24 (100%)** | **0.69** | **24/24** | **5/5** |
 
-The honest headline is Hit@1 46%, not Hit@5 100%: every expected page was somewhere in the
-prompt, but a different page was ranked first in more than half the runs. The figure tag is
-the clearest pattern (rank 2 both times). Retrieval takes 40–540 ms; a streamed answer takes
-about 14 s on CPU. The full run, including per-question ranks and cited pages, is in
-`docs/eval/phase1-text.md`. This is the before column for the 19 Dec milestone; 25–30
-questions and a second tagger are still open.
+The honest headline is still Hit@1 46%, not Hit@5 100%: every expected page was somewhere in
+the prompt, but a different page was ranked first in more than half the runs. The figure tag is
+the clearest pattern (rank 2 all three times). Retrieval takes 40–540 ms; a streamed answer
+takes about 13 s on CPU. The full run, including per-question ranks and cited pages, is in
+`docs/eval/phase1-text.md`. This is the before column for the 19 Dec milestone; a second tagger
+is still open.
+
+One case the cited column hides: q16 ("What is a race condition?") retrieved the OSTEP page and
+cited `liec-digital` p313 and p316 as well — the same phrase appears in the relay-circuit
+chapter, and the answer mixed the two senses. A cited page being an expected page is not the
+same as the answer being right, which is why answers are still hand-read.
 
 ## Next
 
