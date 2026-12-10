@@ -314,9 +314,12 @@ copying its structure would add folders without adding function.
     cited `liec-digital` p313 and p316: the relay chapter uses "race condition" for a circuit
     settling unpredictably at power-up, and the answer blended the hardware sense into the
     software definition. Citation accuracy is necessary, not sufficient; answers are still
-    read by hand. Candidate fixes are a per-document tie-break when the top pages disagree, or
-    naming the source document in the prompt so the model can prefer the domain — neither is
-    built.
+    read by hand. The scope switch is the current workaround and it works: the same question
+    with `--doc ostep-threads-intro` returns p13, p14 and p10 and no `liec-digital` page at
+    all. The default path is unscoped, which is what the baseline measures, and the model gets
+    no hint about which document a question belongs to. Candidate fixes are a per-document
+    tie-break when the top pages disagree, or naming the source document in the prompt so the
+    model can prefer the domain; neither is built.
 15. **Doubling the sheet moved Hit@1 by nothing.** The 15-question baseline and the
     29-question run both land on 46% at rank 1; MRR slipped from 0.71 to 0.69 and Hit@5 stayed
     at 100%. The additions are not padding — four come from `liec-digital`, which had no
