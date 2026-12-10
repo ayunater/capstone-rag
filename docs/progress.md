@@ -45,10 +45,11 @@ top, added at the end of December.
 | `src/chat.py` | 161 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
-| `tests/` | 15 files | 142 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library and evaluation |
+| `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
+| `tests/` | 16 files | 156 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation and page rendering |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
-| `data/questions.jsonl` | 15 | tagged question sheet: question, expected page(s), tag, and the evidence note |
+| `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
 | `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
 | `scripts/setup-vision.bat` | 60 | one-time January install: CPU torch, Sentence Transformers, ColSmol-500M/256M prefetch, smoke test |
 | `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
@@ -56,7 +57,7 @@ top, added at the end of December.
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Eighteen decisions, and the reason for each
+## 3. Nineteen decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -207,6 +208,14 @@ questions unchanged. `--no-hybrid` reproduces the old cosine ranking for compari
 coverage ratio was implemented, measured worse (it cost p6 five places), and removed; both
 rejections are recorded in `docs/hybrid-ranking.md`.
 
+**s. Page images are rendered, not collected from embedded images.**
+`Page.image_count` counts raster images only. The process state-transition figure on
+`ostep-cpu-intro` p6 is vector art — 17 drawing paths, 0 embedded images — and two of the three
+figure questions are like that. So the page stage renders each page with PyMuPDF at a fixed
+DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
+DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
+figure detector. The renderer landed 18 Dec; wiring it to the answer panel is the next step.
+
 ## 4. What was carried over from Readora
 
 Readora is a previous Java/PDFBox desktop app by the same author. It is a different product,
@@ -216,9 +225,9 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 127 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 156 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
-| Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | design for the page-image panel and ColSmol input | January |
+| Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 18 Dec; panel still to come |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
 
 Not copied: the Swing threading model, the editor/redaction features, and the 79-file
@@ -327,7 +336,11 @@ copying its structure would add folders without adding function.
     multi-page comparison. The stable number is the useful part: the first tranche was not an
     easy sample, and the second did not flatter it.
 
-### Phase 1 baseline, 12 Dec
+### Phase 1 baseline, 15 Dec
+
+The first pass on 12 Dec used 15 questions: 13 answerable and 2 absent-topic, scoring 13/13
+in the top 5, 6/13 at rank 1 and MRR 0.71. On 15 Dec the sheet was expanded to 29 and the
+baseline re-recorded; the table below is the larger run.
 
 Twenty-nine questions (24 answerable, 5 absent-topic) are in `data/questions.jsonl`; each
 expected page carries a note saying what on the page answers it, written before the run.
@@ -351,7 +364,7 @@ pattern — 0/3 at rank 1, rank 2 every time: "states" pulls TCP connection stat
 question's canonical picture is p32 while the layer names run through p33. Both answers still
 cited an expected page, so the model saw the material even when the ranking was not ideal. For
 q08 the answer reconstructs six layer names from text and says the physical layer is not named;
-the complete stack is only in the figure, which is the January case. Retrieval takes 40–540 ms;
+the complete stack is only in the figure, which is the page-image case. Retrieval takes 40–540 ms;
 a streamed answer takes about 13 s on CPU. This is the before column for the 19 Dec milestone.
 A second tagger is still open, so it is a baseline, not a final score.
 
@@ -376,12 +389,18 @@ the repo still records exactly what the index was built from.
 | 8 Dec | settings and paths; embeddings cached to disk; search returning page numbers; answers with citations, refusal and `--detailed`; tag v0.1 | done, five draft questions at rank 1 |
 | 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; index rebuilt | done, five draft questions unchanged |
 | 10 Dec | chat with follow-up retrieval, per-PDF scope, user PDF import, streamed answers, profile shortcuts | done |
-| 11 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid` | done, p6 30 → 3 |
-| 12 Dec | tagged question sheet expanded to 29 questions with evidence notes, Phase 1 scorer, baseline recorded | done, ahead of the 19 Dec milestone |
+| 11 Dec | diagram miss reproduced and measured: p349 vs p6, a wording change reorders the index | done, diagnosis recorded |
+| 12 Dec | 15-question sheet with evidence notes, Phase 1 scorer, baseline 13/13 top 5, 6/13 at rank 1 | done, 2 refusals |
+| 14 Dec | buffer: four Week-1 defects re-tested; hybrid ranking built, p6 30 → 3 | done, worst Phase 1 miss fixed |
+| 15 Dec | sheet expanded to 29 questions; baseline re-recorded, 24/24 top 5, 11/24 at rank 1 | done, ahead of the 19 Dec milestone |
+| 17 Dec | ground-truth sheet: 40 page rows with image count and text length per page | done |
+| 18 Dec | vector-figure finding; page renderer written | done |
 
-The week closed on 12 Dec with the Phase 1 baseline recorded. 14 Dec is the buffer: fix the
-worst Phase 1 miss and start the 25–30 question expansion. The UI is the remaining week-1
-item and belongs to the end-of-December block.
+Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
+opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
+expansion and the ground-truth pass. The renderer is the first piece of the page-image stage,
+brought forward from January because the vector-figure finding showed the text stage cannot
+see those figures at all.
 
 ## 8. Known limits (say these before an examiner finds them)
 

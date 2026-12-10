@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from src import ollama, settings
 from src.ollama import OllamaError
+from src.pageimage import PageImageError, render_sources
 from src.search import (
     SearchError,
     SearchHit,
@@ -270,6 +271,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="cosine-only ranking, for comparing against the default hybrid ranking",
     )
+    parser.add_argument(
+        "--images",
+        action="store_true",
+        help="also render each cited page to a cached PNG and print its path",
+    )
     args = parser.parse_args(argv)
 
     question = " ".join(args.question)
@@ -298,6 +304,16 @@ def main(argv: list[str] | None = None) -> int:
                 f"  [{source.marker}] {source.doc_id} p{source.page} "
                 f"({source.score:.3f})"
             )
+
+    if args.images and answer.sources:
+        try:
+            rendered = render_sources(answer.sources)
+        except PageImageError as exc:
+            print(f"\npage images: {exc}", file=sys.stderr)
+            return 1
+        print("\nPage images:")
+        for item in rendered:
+            print(f"  {item.doc_id} p{item.page}  {item.path}")
     return 0
 
 

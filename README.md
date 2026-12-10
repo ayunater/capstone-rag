@@ -72,7 +72,7 @@ capstone-rag/
     pdfs/              local PDFs (git-ignored, .gitkeep only)
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
-  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, lexical, answer, chat, library
+  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, lexical, answer, chat, library, pageimage
   tests/               unittest suite, standard library only
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
@@ -203,7 +203,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-142 tests, about 1.4 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+156 tests, about 3.5 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -219,6 +219,7 @@ python -m unittest discover -s tests -v
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
+| `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
 
 ## What is verified (and what is not)
 
@@ -232,6 +233,7 @@ python -m unittest discover -s tests -v
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
+| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages | the panel itself; DPI and memory on very large pages; a page deleted from under the cache |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -443,7 +445,7 @@ python -m src.chat --doc ostep-cpu-intro          # one PDF
 python -m src.library add "C:\path\to\paper.pdf"
 ```
 
-## Hybrid ranking - done (11 Dec)
+## Hybrid ranking - done (14 Dec)
 
 Cosine finds meaning and ignores words. BM25 does the opposite. The two are now fused by
 Reciprocal Rank Fusion over pages, with one extra rule: if the question repeats a content
@@ -472,7 +474,7 @@ already doing its job, and coverage cost p6 five places) and chunk-level fusion 
 pages that happened to have several chunks near the top). Both are written up, with numbers,
 in `docs/hybrid-ranking.md`. Query cost is 28–264 ms including a one-off 0.3 s index build.
 
-## Evaluation - Phase 1 baseline (12 Dec)
+## Evaluation - Phase 1 baseline (12–15 Dec)
 
 The five draft questions were a smoke test written after reading the corpus, so they cannot
 carry a report claim. They are replaced by `data/questions.jsonl`: one JSON object per line
@@ -495,11 +497,14 @@ model actually used and checks whether one points at an expected page — a page
 prompt is not the same as a page being cited. Refusal questions score only whether the reply
 is exactly `Not in the documents.` Nothing here judges prose quality; that stays hand-scored.
 
-Twenty-nine questions are in the sheet: 24 answerable across definition, procedure,
-mechanism, table, figure and compare, plus 5 absent topics. Every expected page was opened and
-quoted before the question was written down, and each note says what on the page answers it.
+The first pass on 12 Dec used 15 questions (13 answerable, 2 absent) and scored 13/13 in the
+top 5, 6/13 at rank 1, MRR 0.71, with 2/2 refusals. On 15 Dec the sheet was expanded to 29 and
+the run repeated; the numbers below are the larger run. Twenty-nine questions are in the
+sheet: 24 answerable across definition, procedure, mechanism, table, figure and compare, plus
+5 absent topics. Every expected page was opened and quoted before the question was written
+down, and each note says what on the page answers it.
 Q08 is deliberate: the OSI stack is Figure 1.13 on p32, while the layer names are mostly in the
-prose on p33, so both pages are acceptable. That is a January page-image case, not something
+prose on p33, so both pages are acceptable. That is a page-image case, not something
 the text score should hide.
 
 | Tag | n | Hit@1 | Hit@5 | MRR | Cited | Refused |
@@ -527,9 +532,13 @@ same as the answer being right, which is why answers are still hand-read.
 
 ## Next
 
-14 Dec is the buffer: fix the worst Phase 1 miss and expand the sheet to 25–30
-questions with five refusals. Then the UI, which is the only part of week 1 not built yet;
-the pipeline functions it needs already exist, and the layout reference is
-`docs/ui-reference.md`. January adds the page-image retriever:
-`scripts/setup-vision.bat` installs CPU torch and prefetches ColSmol-500M and 256M, and
-`scripts/smoke_vision.py` checks that one real page encodes on this machine.
+Week 2 closed the buffer and the sheet expansion: the hybrid ranker landed on 14 Dec, the
+sheet reached 29 questions on 15 Dec, and the ground-truth pass on 17 Dec signed off every
+expected page. 18 Dec started the page-image stage: `src/pageimage.py` renders a cited page
+to PNG, cached by document hash, DPI and page number, because the vector-figure finding
+proved embedded-image counts cannot find the figures that matter. `python -m src.answer
+--images` already prints the rendered pages for an answer. Next is the answer panel that
+puts those images beside the text, and the rest of the UI (`docs/ui-reference.md`). January
+adds the page-image retriever: `scripts/setup-vision.bat` installs CPU torch and prefetches
+ColSmol-500M and 256M, and `scripts/smoke_vision.py` checks that one real page encodes on
+this machine.

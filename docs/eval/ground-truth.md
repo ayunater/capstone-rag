@@ -1,6 +1,6 @@
 # Ground truth check
 
-Every expected page below was opened in the PDF on 10 Dec 2026, before the question was
+Every expected page below was opened in the PDF on 17 Dec 2026, before the question was
 scored. The images column says whether the page carries a figure, which is what makes a
 figure question scorable at all; the chars column is the extracted text the text stage
 actually had for that page.
@@ -70,6 +70,7 @@ actually had for that page.
 
 `ostep-cpu-intro` p6 holds Figure 4.2, the process state-transition diagram, and the loader
 reports `image_count = 0` for it. The figure is vector art: PyMuPDF finds 17 drawing paths and
-no raster images on that page. So the image count is not a figure detector, and the January
-page-image stage must render pages rather than look for embedded bitmaps. Two of the three
-figure questions are like this; only `cn-systems-approach` carries raster figures.
+no raster images on that page. So the image count is not a figure detector, and the page-image
+stage must render pages rather than look for embedded bitmaps; `src/pageimage.py` does that now.
+Two of the three figure questions are like this; only `cn-systems-approach` carries raster
+figures.
