@@ -106,7 +106,7 @@ may offload ("free up space") and break the interpreter. The index and vectors t
 this folder; only the settings file lives in `%LOCALAPPDATA%`. If the folder moves again,
 update `$CapstoneRoot` in the PowerShell profile.
 
-## Day 1 - done
+## Repo, environment and corpus (7 Dec)
 
 - [x] Git repo on `main`
 - [x] `.gitignore` (venv, secrets, PDFs, generated indexes)
@@ -115,7 +115,7 @@ update `$CapstoneRoot` in the PowerShell profile.
 - [x] PDF list started
 - [ ] First commit pushed to a remote
 
-## Day 2 - done
+## Loader (7 Dec)
 
 `src/loader.py` turns a PDF into `Document` → `Page` objects. Every page carries
 `number` (1-based), `text`, size, and image count, so the page number is captured once
@@ -137,7 +137,7 @@ Known limits: box-drawn tables come out ragged (`│ │ │ ●`). Scanned PDFs
 the loader reports pages with no text layer, and the page-image retriever can find such a page
 but cannot quote it without OCR.
 
-## Day 3 - done
+## Chunker (7 Dec)
 
 `src/chunker.py` cuts pages into chunks that never cross a page boundary, so a citation
 can only ever name one page.
@@ -165,7 +165,7 @@ Measured:
 | `rp2040-datasheet.pdf` | 2,083 | 759c | 3,196c | 4 |
 
 Datasheet page 201 (three register tables) comes out as exactly one chunk with every
-row intact and the footer gone - the Day 3 done-when.
+row intact and the footer gone - the chunker's done-when.
 
 Chunks are saved to `index/chunks/<first 12 chars of sha256>.jsonl`, one JSON object per
 line with `chunk_id` (`doc_id:page:ordinal`), `pdf_sha256`, `doc_id`, `page`, `ordinal`,
@@ -197,7 +197,7 @@ Behaviour that matters: saves are atomic (temp file, then replace), keys a newer
 
 The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, same fix.
 
-## Tests (8–9 Dec)
+## Tests (8–12 Dec)
 
 ```bash
 python -m unittest discover -s tests -v
@@ -235,7 +235,7 @@ python -m unittest discover -s tests -v
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
-## Day 4 - done (8 Dec, planned 10 Dec)
+## Embeddings (8 Dec)
 
 `src/embed.py` turns chunk files into vectors through Ollama's `/api/embed` and caches them.
 
@@ -262,7 +262,7 @@ Rules that make the cache trustworthy:
 
 Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,988 vectors puts OSTEP page 10 first (0.794) and page 1 second - the pages that define the process abstraction.
 
-## Day 5 - done (8 Dec, planned 11 Dec)
+## Search (8 Dec)
 
 `src/search.py` embeds one question, multiplies it against the saved matrix, and returns the
 top chunks with document and page. No vector database: 5,988 × 768 floats is 18.9 MB, and one
@@ -292,7 +292,7 @@ report: the questions and pages were written by the same person who tuned the ch
 five questions cannot measure retrieval quality. That is what the 25–30 tagged questions on
 19 Dec are for.
 
-## Day 6 - done (8 Dec, planned 12 Dec)
+## Answers (8 Dec)
 
 `src/answer.py` retrieves five chunks, expands each to its whole page, numbers the pages
 `[1]`–`[5]` with document and page, and gives the model only those sources:
@@ -405,7 +405,7 @@ toward three other documents. The fix that followed the same day was a lexical c
 over the top ~50 cosine hits, because "process" is the term that separates the right pages
 from the circuit page and cosine does not weight it.
 
-## Chat and your own PDFs - done (9 Dec)
+## Chat and your own PDFs - done (10 Dec)
 
 Two product features became real, both on the same retrieval path:
 
@@ -443,7 +443,7 @@ python -m src.chat --doc ostep-cpu-intro          # one PDF
 python -m src.library add "C:\path\to\paper.pdf"
 ```
 
-## Hybrid ranking - done (9 Dec)
+## Hybrid ranking - done (11 Dec)
 
 Cosine finds meaning and ignores words. BM25 does the opposite. The two are now fused by
 Reciprocal Rank Fusion over pages, with one extra rule: if the question repeats a content
@@ -472,7 +472,7 @@ already doing its job, and coverage cost p6 five places) and chunk-level fusion 
 pages that happened to have several chunks near the top). Both are written up, with numbers,
 in `docs/hybrid-ranking.md`. Query cost is 28–264 ms including a one-off 0.3 s index build.
 
-## Evaluation - Phase 1 baseline (9 Dec)
+## Evaluation - Phase 1 baseline (12 Dec)
 
 The five draft questions were a smoke test written after reading the corpus, so they cannot
 carry a report claim. They are replaced by `data/questions.jsonl`: one JSON object per line
@@ -520,7 +520,7 @@ questions and a second tagger are still open.
 
 ## Next
 
-Day 7 (14 Dec) is the buffer: fix the worst Phase 1 miss and expand the sheet to 25–30
+14 Dec is the buffer: fix the worst Phase 1 miss and expand the sheet to 25–30
 questions with five refusals. Then the UI, which is the only part of week 1 not built yet;
 the pipeline functions it needs already exist. January adds the page-image retriever:
 `scripts/setup-vision.bat` installs CPU torch and prefetches ColSmol-500M and 256M, and

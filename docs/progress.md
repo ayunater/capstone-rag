@@ -278,7 +278,7 @@ copying its structure would add folders without adding function.
     tweak. The five draft questions all still put the expected page at rank 1 after the
     rebuild, so the fixes did not regress the normal case.
 11. **One word reorders the whole index, and the citation list is what proves it.** Re-asking
-    on 9 Dec with a longer phrasing ("list all the steps the process goes through in it
+    on 11 Dec with a longer phrasing ("list all the steps the process goes through in it
     execution … draw an ascii diagram") retrieved OSTEP p10, p5, p9 in the top five and gave
     a usable answer with a state diagram, but source [4] was `liec-digital` p349, a
     sequential-circuit page. p349 contains "process" zero times, "state" 20 times and
@@ -308,7 +308,7 @@ copying its structure would add folders without adding function.
     corrected to p32 and p33. Writing the evidence note for every expected page is what
     made the mistake visible instead of silently scoring the model as wrong.
 
-### Phase 1 baseline, 9 Dec
+### Phase 1 baseline, 12 Dec
 
 Fifteen questions (13 answerable, 2 absent-topic) are in `data/questions.jsonl`; each
 expected page carries a note saying what on the page answers it, written before the run.
@@ -354,21 +354,16 @@ the repo still records exactly what the index was built from.
 
 | Date | Task | Status |
 | --- | --- | --- |
-| 7 Dec | repo, venv, README, first PDFs, first push | done |
-| 8 Dec | loader verification: automated tests; settings and paths modules | done |
-| 9 Dec | chunking keeping page numbers; collect the PDFs | done |
-| 10 Dec | text embedder, index cached to disk | done (8 Dec) |
-| 11 Dec | search top chunks; 5 draft questions | done (8 Dec), 5 of 5 top-1 |
-| 12 Dec | answer with citations, refusal, tag v0.1 | done (8 Dec) |
-| 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; chat context, per-PDF scope, user PDF import, streamed answers | done |
-| 9 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid`, 23 new checks | done |
-| 9 Dec | tagged question sheet (15 questions with evidence notes), Phase 1 scorer, baseline recorded | done (started ahead of 15 Dec) |
+| 7 Dec | repo, venv, README, loader, chunker, corpus, first push | done |
+| 8 Dec | settings and paths; embeddings cached to disk; search returning page numbers; answers with citations, refusal and `--detailed`; tag v0.1 | done, five draft questions at rank 1 |
+| 9 Dec | retrieval fixes: task prefixes, ligature folding, hyphen join; index rebuilt | done, five draft questions unchanged |
+| 10 Dec | chat with follow-up retrieval, per-PDF scope, user PDF import, streamed answers, profile shortcuts | done |
+| 11 Dec | hybrid ranking: page-level BM25 + cosine fused by rank, repeated-term gate, `--no-hybrid` | done, p6 30 → 3 |
+| 12 Dec | tagged question sheet (15 questions with evidence notes), Phase 1 scorer, baseline recorded | done, ahead of the 19 Dec milestone |
 
-Ahead of schedule: the corpus was complete on 7 Dec rather than 9 Dec, the embedder on
-8 Dec rather than 10 Dec, and search plus answers on 8 Dec rather than 12 Dec. The freed
-time goes to the tagged question set and evaluation, not extra features. Week 1's core
-pipeline is complete; the UI is the remaining week-1 item and belongs to the end-of-December
-block.
+The week closed on 12 Dec with the Phase 1 baseline recorded. 14 Dec is the buffer: fix the
+worst Phase 1 miss and start the 25–30 question expansion. The UI is the remaining week-1
+item and belongs to the end-of-December block.
 
 ## 8. Known limits (say these before an examiner finds them)
 
