@@ -45,4 +45,4 @@ finished app should not look like a copy of this.
 The reference has no answer pane, so this is the one place we depart: an answer keeps its text
 in the main column and the cited page image opens in a side panel, with the `[n]` markers
 clickable and scrolling that panel to the page. That is the feature the plan calls "page image
-beside the answer"; the renderer is built, and the panel is the next piece.
+beside the answer"; the renderer is built, and the panel lands with the UI in week 4.
