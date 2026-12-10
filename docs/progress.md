@@ -25,8 +25,8 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | Answer | 4B model writes the reply from the retrieved pages, cites pages | done |
 
 The backend is plain functions (`ask(question)` returns answer + sources); `src.chat` wraps
-that in a session, and `src.library` adds a PDF to the same index. The UI is a thin layer on
-top, added at the end of December.
+that in a session, and `src.library` adds a PDF to the same index. The first window arrives
+at the end of December; the chat UI on top of it follows in January.
 
 ## 2. What is built
 
@@ -214,11 +214,11 @@ rejections are recorded in `docs/hybrid-ranking.md`.
 figure questions are like that. So the page stage renders each page with PyMuPDF at a fixed
 DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
-figure detector. The renderer landed 18 Dec; the panel that shows these PNGs is week 4, after
-the chat UI starts in week 3. Rendering is one phase of two: the panel consumes these images,
-and ColSmol is the later phase that embeds them as a second retriever (January, week 6). The
-renderer never calls ColSmol and ColSmol never renders, so the panel works before the vision
-stack is installed and the two can be scored separately.
+figure detector. The renderer landed 19 Dec; the panel that shows these PNGs is week 4, and
+the chat UI built around that window follows in week 6. Rendering is one phase of two: the
+panel consumes these images, and ColSmol is the later phase that embeds them as a second
+retriever (January, week 6). The renderer never calls ColSmol and ColSmol never renders, so
+the panel works before the vision stack is installed and the two can be scored separately.
 
 ## 4. What was carried over from Readora
 
@@ -231,7 +231,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
 | Automated tests | 12 test files, about 159 checks | `tests/`, 156 checks, standard library only | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
-| Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 18 Dec; panel still to come |
+| Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
 
 Not copied: the Swing threading model, the editor/redaction features, and the 79-file
@@ -398,7 +398,8 @@ the repo still records exactly what the index was built from.
 | 14 Dec | buffer: four Week-1 defects re-tested; hybrid ranking built, p6 30 → 3 | done, worst Phase 1 miss fixed |
 | 15 Dec | sheet expanded to 29 questions; baseline re-recorded, 24/24 top 5, 11/24 at rank 1 | done, ahead of the 19 Dec milestone |
 | 17 Dec | ground-truth sheet: 40 page rows with image count and text length per page | done |
-| 18 Dec | vector-figure finding; page renderer written | done |
+| 18 Dec | vector-figure finding; render decision recorded | done |
+| 19 Dec | page renderer built and measured; Phase 1 scores frozen for the report | done |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
