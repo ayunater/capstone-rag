@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 if exist ".venv\Scripts\python.exe" (set "PY=.venv\Scripts\python.exe") else (set "PY=py")
 
-where npm >nul 2>nul
+call npm --version >nul 2>nul
 if errorlevel 1 (
   echo npm was not found. Install Node.js, then run: cd web ^&^& npm install ^&^& npm run build
   goto :err
