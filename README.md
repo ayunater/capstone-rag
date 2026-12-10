@@ -2,7 +2,8 @@
 
 Ask a question — or a follow-up — and get an answer grounded in your own PDFs, with the
 cited page shown next to it. Chat with all documents or one PDF, and add your own file.
-Text retrieval first, page-image retrieval (ColSmol) added later as a second retriever.
+Text retrieval first, then page images in two phases: render a cited page to PNG (built),
+then embed those renders with ColSmol as a second retriever (January).
 
 **Scope:** PDFs with a text layer. A scanned or image-only PDF is detected and reported, but
 it contributes no searchable text; OCR is out of scope. The page-image retriever finds pages,
@@ -538,7 +539,11 @@ expected page. 18 Dec started the page-image stage: `src/pageimage.py` renders a
 to PNG, cached by document hash, DPI and page number, because the vector-figure finding
 proved embedded-image counts cannot find the figures that matter. `python -m src.answer
 --images` already prints the rendered pages for an answer. Next is the answer panel that
-puts those images beside the text, and the rest of the UI (`docs/ui-reference.md`). January
-adds the page-image retriever: `scripts/setup-vision.bat` installs CPU torch and prefetches
-ColSmol-500M and 256M, and `scripts/smoke_vision.py` checks that one real page encodes on
-this machine.
+puts those images beside the text, and the rest of the UI (`docs/ui-reference.md`).
+
+Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
+PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the
+panel, in January (week 6): `scripts/setup-vision.bat` installs CPU torch and prefetches
+ColSmol-500M and 256M, and the model embeds those rendered pages so a question can find a
+diagram the text stage cannot. `scripts/smoke_vision.py` checks that one real page encodes on
+this machine. Rendering is the input to that phase, not a substitute for it.

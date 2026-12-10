@@ -215,6 +215,10 @@ figure questions are like that. So the page stage renders each page with PyMuPDF
 DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
 figure detector. The renderer landed 18 Dec; wiring it to the answer panel is the next step.
+Rendering is one phase of two: the panel consumes these PNGs, and ColSmol is the later phase
+that embeds them as a second retriever (January, week 6). The renderer never calls ColSmol and
+ColSmol never renders, so the panel works before the vision stack is installed and the two can
+be scored separately.
 
 ## 4. What was carried over from Readora
 
