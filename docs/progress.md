@@ -25,8 +25,10 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | Answer | 4B model writes the reply from the retrieved pages, cites pages | done |
 
 The backend is plain functions (`ask(question)` returns answer + sources); `src.chat` wraps
-that in a session, and `src.library` adds a PDF to the same index. The first window arrives
-at the end of December; the chat UI on top of it follows in January.
+that in a session, and `src.library` adds a PDF to the same index. The desktop window
+(`src/ui`) started on 26 Dec as a view over that session: ask, stream, source rows and the
+cited page beside the text. The document list, settings, packaging and ColSmol land in the
+weeks that follow.
 
 ## 2. What is built
 
@@ -46,7 +48,8 @@ at the end of December; the chat UI on top of it follows in January.
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `tests/` | 16 files | 156 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation and page rendering |
+| `src/ui/` | 570 | PySide6 window: transcript, streamed answer, source rows, cited-page pane, document scope; `AskThread` keeps retrieval and rendering off the UI thread |
+| `tests/` | 17 files | 169 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the desktop window |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
@@ -57,7 +60,7 @@ at the end of December; the chat UI on top of it follows in January.
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
-## 3. Nineteen decisions, and the reason for each
+## 3. Twenty decisions, and the reason for each
 
 This is the part worth explaining, because each one is a trade-off rather than a feature.
 
@@ -214,11 +217,22 @@ rejections are recorded in `docs/hybrid-ranking.md`.
 figure questions are like that. So the page stage renders each page with PyMuPDF at a fixed
 DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
-figure detector. The renderer landed 19 Dec; the panel that shows these PNGs is week 4, and
-the chat UI built around that window follows in week 6. Rendering is one phase of two: the
-panel consumes these images, and ColSmol is the later phase that embeds them as a second
-retriever (January, week 6). The renderer never calls ColSmol and ColSmol never renders, so
-the panel works before the vision stack is installed and the two can be scored separately.
+figure detector. The renderer landed 19 Dec; the panel that shows these PNGs is week 4, inside
+the chat UI started in week 3. Rendering is one phase of two: the panel consumes these images,
+and ColSmol is the later phase that embeds them as a second retriever (January, week 6). The
+renderer never calls ColSmol and ColSmol never renders, so the panel works before the vision
+stack is installed and the two can be scored separately.
+
+**t. The desktop window is a view over the session, not a second pipeline.**
+`src/ui` owns widgets and threads only. `AskThread` calls `ChatSession.ask` with the same
+`on_text` callback the terminal uses, then renders cited pages through `src.pageimage`, so
+there is one retrieval path and one answer path to test and score. Streamed text is inserted
+as plain text and only the fixed labels as HTML, which keeps a model reply containing `<` or
+`&` from breaking the transcript, and every new block resets its character format so the
+answer does not inherit the bold label. Qt is pinned to PySide6-Essentials: widgets are the
+whole surface, so Addons and WebEngine would be hundreds of megabytes of dead weight. The UI
+tests build the window under the offscreen platform, so a machine with no display can still
+run the suite.
 
 ## 4. What was carried over from Readora
 
@@ -229,7 +243,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 156 checks, standard library only | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 169 checks; standard library except the UI tests, which need PySide6 | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -400,12 +414,14 @@ the repo still records exactly what the index was built from.
 | 17 Dec | ground-truth sheet: 40 page rows with image count and text length per page | done |
 | 18 Dec | vector-figure finding; render decision recorded | done |
 | 19 Dec | page renderer built and measured; Phase 1 scores frozen for the report | done |
+| 26 Dec | desktop window started in PySide6: streamed chat, source rows, cited-page pane, document scope | done, 19.2 s and five sources on a live question |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
 expansion and the ground-truth pass. The renderer is the first piece of the page-image stage,
 brought forward from January because the vector-figure finding showed the text stage cannot
-see those figures at all.
+see those figures at all. Week 3 opened the window on 26 Dec, before the retrieval rerun, so
+the before-and-after numbers can be watched in the window as well as the terminal.
 
 ## 8. Known limits (say these before an examiner finds them)
 

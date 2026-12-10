@@ -20,7 +20,7 @@ writing a chunk file when a document has none.
 | Search | cosine similarity over one NumPy matrix; no vector database |
 | Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
 | Answer model | `qwen3.5:4b` through the same local Ollama server; an API endpoint is a possible override, not a requirement |
-| UI | To be chosen on 26 Dec |
+| UI | PySide6 6.12.1 (Essentials) desktop widgets; text, source rows and the cited page in one window |
 
 ## Setup
 
@@ -74,7 +74,8 @@ capstone-rag/
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
   src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, lexical, answer, chat, library, pageimage
-  tests/               unittest suite, standard library only
+  src/ui/              PySide6 window: chat column, source rows, cited-page pane, document scope
+  tests/               unittest suite; the UI tests need PySide6, the rest is standard library
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
     progress.md        report-ready description, decisions, viva answers
@@ -198,13 +199,13 @@ Behaviour that matters: saves are atomic (temp file, then replace), keys a newer
 
 The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, same fix.
 
-## Tests (8–12 Dec)
+## Tests (8–26 Dec)
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-156 tests, about 3.5 s, standard library only (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
+169 tests, about 3 s. Standard library only except the UI tests, which need PySide6 and run under Qt's offscreen platform (no pytest to install). They build their own PDFs, so the git-ignored corpus is not needed:
 
 | File | Covers |
 | --- | --- |
@@ -221,6 +222,7 @@ python -m unittest discover -s tests -v
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
+| `tests/test_ui.py` | window controls and document scope, blocks do not merge into the bold label, escaped question HTML, source rows and the refusal, image shown and attached to its row, failure re-enables Ask, worker streams then warns for a missing PDF |
 
 ## What is verified (and what is not)
 
@@ -233,8 +235,9 @@ python -m unittest discover -s tests -v
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
+| Desktop window | `python -m src.ui` builds under the offscreen platform and ran live: "what is a process?" streamed to completion in 19.2 s with five source rows; source [1]'s page replaced the pane when its render finished; a question with no sources shows the refusal instead of an image | HiDPI scaling; a packaged app; long conversations; keyboard-only navigation |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
-| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages | the panel itself; DPI and memory on very large pages; a page deleted from under the cache |
+| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -531,6 +534,33 @@ cited `liec-digital` p313 and p316 as well — the same phrase appears in the re
 chapter, and the answer mixed the two senses. A cited page being an expected page is not the
 same as the answer being right, which is why answers are still hand-read.
 
+## Desktop window - started (26 Dec)
+
+`python -m src.ui` opens the chat surface: a chat column on the left and a cited-page column
+on the right. The window is a view over `ChatSession`, so the terminal and the window run the
+same retrieval and produce the same answer; the UI owns no retrieval logic of its own. The
+left nav, document list, settings page and history from `docs/ui-reference.md` are weeks 4–5.
+
+**Ask and stream.** A question runs on an `AskThread`, so the window keeps painting while the
+4B model works. Pieces arrive as signals and are inserted as plain text; the question, the
+"Assistant" label and the source list are small HTML blocks, and each block starts with a
+reset character format, so the streamed answer cannot inherit the bold label above it.
+Measured live on "what is a process?": 19.2 s to completion, five source rows.
+
+**Cited pages.** After the answer, the same thread renders every cited page through
+`src.pageimage` and emits one image per page. The pane shows source [1]'s page when that
+render arrives, not whichever page finished first; clicking any source row swaps the pane to
+that page. A missing PDF or a failed render becomes a status-bar warning, so the thread never
+dies silently. A refusal has no sources and leaves the pane saying so.
+
+**Scope and reset.** The document selector is read at ask time and writes `session.doc_id`,
+which is the same switch as `--doc`. Clear starts a new session, which also drops the
+conversation history. Ctrl+Enter sends.
+
+PySide6-Essentials is pinned in `requirements.txt`; it is the widgets module only. The UI
+tests build the window under Qt's offscreen platform, so they run on a machine with no
+display, and `python -m src.ui --smoke` opens and closes the window without calling the model.
+
 ## Next
 
 Week 2 closed the buffer and the sheet expansion: the hybrid ranker landed on 14 Dec, the
@@ -538,10 +568,13 @@ sheet reached 29 questions on 15 Dec, and the ground-truth pass on 17 Dec signed
 expected page. 19 Dec started the page-image stage: `src/pageimage.py` renders a cited page
 to PNG, cached by document hash, DPI and page number, because the vector-figure finding
 proved embedded-image counts cannot find the figures that matter. `python -m src.answer
---images` already prints the rendered pages for an answer. Next is week 3: fix the biggest
-retrieval failure and record the rerun. Week 4 opens the first window with the page image
-beside the answer, the document list and the settings page; the chat UI and ColSmol come in
-week 6, once the settings and the panel exist (`docs/ui-reference.md`).
+--images` already prints the rendered pages for an answer. The desktop window started on 26 Dec:
+`python -m src.ui` runs the same session as the terminal, streams the answer, lists the cited
+pages and shows source [1]'s page beside the text. Next is the rest of week 3: fix the biggest
+retrieval failure and record the rerun before and after, from the terminal and from the window.
+Week 4 adds the document list and the settings page with a Test button around this window;
+week 5 packaging, hardware fallback and storage; week 6 hooks in ColSmol and finishes the UI
+(`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
 PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the

@@ -2,5 +2,7 @@
 PyMuPDF==2.2
 # Vectors and cosine search: 6,000 x 768 floats, pure Python would be seconds per query
 numpy==2.5.5
+# Desktop UI: Qt for Python. Essentials is enough for widgets; Addons/WebEngine are not needed.
+PySide6-Essentials==6.12.1
 # Optional .env support: local overrides, read from the project root, never committed
 python-dotenv==1.2.4
