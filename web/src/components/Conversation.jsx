@@ -1,23 +1,30 @@
 import { useState } from 'react'
+import { Icon } from './Icons'
 
 export default function Conversation({ turns, page, onCite }) {
+  // A source carries `doc_id`; the pane wants `{doc, page}`. Mapping here is
+  // what keeps a row or an [n] marker from opening `doc=undefined`.
+  const openSource = (source) => onCite({ doc: source.doc_id, page: source.page })
+
   return (
     <div className="convo">
       {turns.map((turn) => (
         <article className="turn" key={turn.id}>
           <div className="ask">
-            <span className="who">You</span>
             <p>{turn.question}</p>
           </div>
 
           <div className="answer">
-            <span className="who model">
+            <div className="who model">
+              <span className="modelbadge">
+                <Icon name="sparkle" size={13} />
+              </span>
+              <span>{turn.model || 'Assistant'}</span>
               {turn.streaming && <span className="pulse" />}
-              Assistant{turn.model ? ` · ${turn.model}` : ''}
-            </span>
+            </div>
 
             {turn.text ? (
-              <AnswerText text={turn.text} sources={turn.sources} onCite={onCite} streaming={turn.streaming} />
+              <AnswerText text={turn.text} sources={turn.sources} onCite={openSource} streaming={turn.streaming} />
             ) : (
               !turn.error && (
                 <div className="ansbody">
@@ -29,7 +36,7 @@ export default function Conversation({ turns, page, onCite }) {
             {turn.error && <div className="errorbox">{turn.error}</div>}
 
             {turn.sources.length > 0 && (
-              <SourceRows sources={turn.sources} page={page} onCite={onCite} />
+              <SourceRows sources={turn.sources} page={page} onCite={openSource} />
             )}
           </div>
         </article>

@@ -30,6 +30,9 @@ export default function Composer({
     <div className="composerwrap">
       <div className="composer">
         <div className="scopewrap">
+          <span className="scopeicon" aria-hidden="true">
+            <Icon name="documents" size={14} />
+          </span>
           <select
             className="scope"
             value={scope}

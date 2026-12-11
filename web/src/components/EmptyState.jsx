@@ -1,11 +1,27 @@
-export default function EmptyState({ documents, suggestions, onSuggestion, error }) {
+import { Icon } from './Icons'
+
+const TAG_ICON = { definition: 'text', figure: 'image', table: 'table' }
+
+export default function EmptyState({
+  documents,
+  suggestions,
+  onSuggestion,
+  onAddPdf,
+  uploading = false,
+  error,
+}) {
   const shown = documents.slice(0, 3)
   const rest = documents.length - shown.length
+  const pages = documents.reduce((total, doc) => total + (doc.pages || 0), 0)
 
   return (
     <div className="empty">
-      <h1>Ask your PDFs</h1>
-      <p className="lede">What do you want to find?</p>
+      <header className="hello">
+        <h1>
+          <span className="mark">Ask your PDFs</span>
+        </h1>
+        <p className="lede">What do you want to find?</p>
+      </header>
 
       {error && (
         <div className="booterror">
@@ -15,28 +31,50 @@ export default function EmptyState({ documents, suggestions, onSuggestion, error
         </div>
       )}
 
-      <div className="cards">
+      <div className="bento">
         <section className="doccard">
           <div className="dochead">
+            <span className="cardicon">
+              <Icon name="documents" size={16} />
+            </span>
             <h2>Indexed documents</h2>
             <span className="count">{documents.length}</span>
+            <button
+              type="button"
+              className="docadd"
+              onClick={onAddPdf}
+              disabled={uploading}
+              title={uploading ? 'Indexing a PDF…' : 'Add your own PDF'}
+              aria-label="Add your own PDF"
+            >
+              {uploading ? <span className="spinner" /> : <Icon name="plus" size={14} />}
+            </button>
           </div>
 
           {documents.length === 0 ? (
             <p className="docempty">Nothing indexed yet. Build the index before asking.</p>
           ) : (
-            <>
-              <ul className="doclist">
-                {shown.map((doc) => (
-                  <li key={doc.id}>
-                    <span className="docname">{doc.id}</span>
-                    <span className="pages">{doc.pages} pp</span>
-                  </li>
-                ))}
-              </ul>
-              {rest > 0 && <p className="more">+{rest} more in the index</p>}
-            </>
+            <ul className="doclist">
+              {shown.map((doc) => (
+                <li key={doc.id}>
+                  <span className="docname">{doc.id}</span>
+                  <span className="pages">{doc.pages} pp</span>
+                </li>
+              ))}
+            </ul>
           )}
+
+          <div className="docstats">
+            <div>
+              <strong>{pages.toLocaleString()}</strong>
+              <span>pages searchable</span>
+            </div>
+            <div>
+              <strong>{documents.length}</strong>
+              <span>PDFs in scope</span>
+            </div>
+            {rest > 0 && <span className="more">+{rest} more</span>}
+          </div>
         </section>
 
         {suggestions.map((item) => (
@@ -47,9 +85,17 @@ export default function EmptyState({ documents, suggestions, onSuggestion, error
             onClick={() => onSuggestion(item)}
             title={`Scope to ${item.doc_id} and fill the question`}
           >
-            <span className="tag">{item.tag}</span>
+            <span className="sugghead">
+              <span className="suggicon">
+                <Icon name={TAG_ICON[item.tag] || 'sparkle'} size={15} />
+              </span>
+              <span className="tag">{item.tag}</span>
+            </span>
             <span className="suggq">{item.question}</span>
-            <span className="from">{item.doc_id}</span>
+            <span className="from">
+              <span>{item.doc_id}</span>
+              <Icon name="arrow" size={14} />
+            </span>
           </button>
         ))}
 

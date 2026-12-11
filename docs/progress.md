@@ -28,9 +28,11 @@ The backend is plain functions (`ask(question)` returns answer + sources); `src.
 that in a session, and `src.library` adds a PDF to the same index. The desktop window started
 on 26 Dec as a React + Vite front end (`web/`) served by `src/server.py` and shown through
 pywebview in a WebView2 window (`src/desktop.py`): nav, greeting with real questions from the
-sheet, streamed chat, source rows with page pills and the cited page beside the text. The
-Documents, History and Settings pages, the clean-machine install and ColSmol land in the weeks
-that follow.
+sheet, streamed chat, source rows with page pills, a cited-page pane and its enlarged viewer.
+From 28 Dec the plus in the nav and the Documents page add a PDF through `POST /api/upload`;
+the upload is saved under `index/uploads`, embedded on this machine and listed beside the
+bundled demo library rather than replacing it. History and Settings, the clean-machine install
+and ColSmol land in the weeks that follow.
 
 ## 2. What is built
 
@@ -39,7 +41,7 @@ that follow.
 | `src/loader.py` | 217 | PDF → `Document` with `Page` objects, each carrying its 1-based page number; folds ligatures and rejoins hyphenated line breaks |
 | `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
 | `src/corpus.py` | 105 | reads the corpus manifest, warns on pages with no text, builds all chunk files |
-| `src/paths.py` | 89 | per-user settings folder, project index folder, one place that decides both |
+| `src/paths.py` | 152 | per-user settings folder, project index folder, upload folder, one place that decides all three |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
 | `src/ollama.py` | 160 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked |
@@ -50,11 +52,11 @@ that follow.
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 380 | the window's seam: health, documents, suggestions, `POST /api/ask` as newline-delimited JSON, page PNGs with an optional thumbnail DPI, static `web/dist`, path-traversal refusal |
+| `src/server.py` | 498 | the window's seam: health, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), page PNGs with an optional thumbnail DPI, static `web/dist`, path-traversal refusal |
 | `src/desktop.py` | 107 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin |
-| `web/` | 1,902 | React + Vite: nav, greeting and three sheet questions, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane, scope select, placeholder pages; CSS theme |
+| `web/` | 3,088 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, Documents page split into Your PDFs and Demo library, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged viewer, scope select, placeholder History and Settings; CSS theme |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
-| `tests/` | 14 test files | 167 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API |
+| `tests/` | 14 test files | 171 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API, including upload |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
@@ -424,6 +426,7 @@ the repo still records exactly what the index was built from.
 | 19 Dec | page renderer built and measured; Phase 1 scores frozen for the report | done |
 | 26 Dec | desktop window started with its first visual pass: nav, greeting and three sheet questions, streamed chat, source rows with pills and thumbnails, cited page beside the answer | done, 21.2 s and five sources on a live question |
 | 27 Dec | shell moved from PySide6 to React + Vite served by a loopback API and shown in pywebview; clickable `[n]`, thumbnails at 40 DPI, PyInstaller onedir build and Inno Setup installer | done, 4.0 s cached repeat; packaged exe served and seeded its index; installer compiled |
+| 28 Dec | second visual pass against the Stratify reference (full-bleed layout, Inter, bento cards, detached composer); fixed the cited-page viewer passing `doc_id` where the pane read `doc`; added `POST /api/upload` and the plus/Documents flow that keeps the demo library beside user PDFs | done, upload embedded and asked in the window; `pane-check.mjs` drives row, `[n]` and enlarged view with no console errors; 171 tests |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
@@ -453,9 +456,11 @@ the before-and-after numbers can be watched in the window as well as the termina
   means. It was measured on one two-turn session; a follow-up that starts with a pronoun but
   no continuation word ("it?") can still retrieve the wrong pages. The history block helps
   the answer but cannot fix retrieval on its own.
-- Importing a user PDF is synchronous. A few pages take seconds; a 500-page scan of text
-  takes minutes with no progress bar in the CLI and no cancel. The UI needs the worker thread
-  before this is pleasant, and scanned PDFs are still refused rather than OCR'd.
+- Importing a user PDF is synchronous. A few pages take seconds; a 500-page text PDF takes
+  minutes. The window shows an "Indexing…" state and refuses a second upload while one runs,
+  but there is no percentage and no cancel, and a failure is reported only at the end. Removing
+  an upload is still `python -m src.library remove`; the Documents page has no delete button
+  yet. Scanned PDFs are still refused rather than OCR'd.
 - Answer quality is not measured either. Nine questions have been run end to end: seven
   answered with citations, one refused, one answered confidently about the wrong document
   (the typo/diagram case above). There is no hallucination rate yet, and a 4B model can

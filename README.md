@@ -230,7 +230,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-167 tests, about 8 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs`, below):
+171 tests, about 11 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -247,7 +247,7 @@ python -m unittest discover -s tests -v
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused |
+| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo` |
 
 ## What is verified (and what is not)
 
@@ -260,9 +260,9 @@ python -m unittest discover -s tests -v
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | the React build was served by `src.server` and captured in real Edge at 1260×820: greeting, index card and three sheet questions; "what is a process?" produced five rows in 4.0 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); source [1]'s page opens in the pane, and a `[n]` marker or row swaps it; the packaged onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME`; `capstone-rag-Setup.exe` compiled (125 MB) | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
-| Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals | large PDFs (indexing time); password-protected files; the same filename with different bytes |
-| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
+| Desktop window | the React build was served by `src.server` and captured in real Edge at 1260×820: greeting, index card and three sheet questions; "what is a process?" produced five rows in 3.9–4.8 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); source [1]'s page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it full height; `pane-check.mjs` drives all three paths with no console errors; the packaged onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME`; `capstone-rag-Setup.exe` compiled (125 MB) | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
+| Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads` | large PDFs (indexing time); password-protected files; the same filename with different bytes; removing an upload from the window (still the CLI) |
+| Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -570,6 +570,19 @@ terminal. One retrieval path, one answer path; the window owns no retrieval logi
 
 ![An answer with source rows and the cited page beside it](docs/ui/web-answer-26-dec.png)
 
+![Documents: upload your own PDF beside the bundled demo library](docs/ui/web-documents-26-dec.png)
+
+**Look.** The first React pass was correct but flat, so the second pass took the visual language
+of `docs/ui/reference-stratify.png`: an Inter typeface (bundled, SIL Open Font License), a
+display greeting with a highlight, a bento of cream and white cards with tag icons, hairline
+column rules and a detached composer with a real shadow. The three zones stayed — nav, work
+column, cited page — because the cited page is the point of the app.
+
+**One correction.** The first cut of that pass also copied the reference screenshot's *browser*
+frame: a rounded shell inset on a blue gradient. Inside an application window that is a window
+drawn inside a window, so it was removed. The app is full-bleed; the depth lives in the cards,
+the column rules and the composer, not in a fake frame.
+
 **Why it changed.** The first pass was PySide6 and it worked, but every visual change meant
 QSS and repaint debugging, and the layout still trailed the reference. The shell moved to the
 same pattern as the other desktop project: a built web front end, a fixed loopback port and a
@@ -589,20 +602,33 @@ chunk length arrived as the first body line (`1e`, which parses as `1` followed 
 Setting HTTP/1.1 fixed it. Measured live on "what is a process?": 21.2 s cold, 4.0 s on the
 repeat, five source rows.
 
-**Cited pages.** Each row carries a marker, the document, a page pill, a 34×44 thumbnail
+**Cited pages.** Each row carries a marker, the document, a page pill, a 40×52 thumbnail
 rendered at 40 DPI and a green `image` pill once the render lands. Source [1]'s page opens in
 the pane when the answer arrives; clicking a row or a `[n]` marker in the answer swaps to that
-page. A refusal has no sources and clears the pane.
+page. The pane is a viewer, not a stamp: clicking the page opens it over the window at full
+height, and Escape or the close button returns. A refusal has no sources and clears the pane.
+
+The first version had a real bug here: a source object carries `doc_id`, the pane reads `doc`,
+so clicking a row requested `doc=undefined` and the image 404'd. Mapping happens in one place
+now, and `web/scripts/pane-check.mjs` drives every path (row, `[n]`, enlarged view) in Edge.
+
+**Upload and the demo library.** The plus in the nav and on the index card opens a file picker;
+`POST /api/upload` takes the PDF as raw bytes (Python 3.14 dropped `cgi`, so there is no
+multipart parser), saves it under `index/uploads`, then runs the same `library.add_pdf` the CLI
+uses. Embedding happens on this machine. The Documents page shows **Your PDFs** first and the
+**Demo library** below it: uploads sit beside the eight bundled PDFs and never replace them.
+That also fixes the old library gap — an upload has no original path the renderer can reopen,
+so the server keeps its own copy.
 
 **Scope and reset.** The select in the composer writes `session.doc_id` at ask time, the same
 switch as `--doc`. Clear starts a new session and returns to the greeting. Enter sends.
 
-**Nav.** Documents, History and Settings are present because the reference is a three-zone
-layout, but each opens a page saying what lands there in week 4. The registry is still on the
-command line. A nav that is drawn but dead would be worse.
+**Nav.** Documents is a real page now. History and Settings still open a short page saying what
+lands there next; a nav that is drawn but dead would be worse.
 
 **Check and package.** `web/scripts/shot.mjs` screenshots the running window through Edge for
-the visual check; the empty and answered states are in `docs/ui/`. `build-desktop.bat` produces
+the visual check (`SHOT_ROUTE=Documents` reaches another page, `SHOT_ZOOM=1` opens the page
+viewer); the empty, answered, documents and enlarged states are in `docs/ui/`. `build-desktop.bat` produces
 `dist\capstone-rag\`, and `build-installer.bat` adds the Inno Setup installer. The app is
 onedir, not onefile: unpacking the corpus and runtime on every launch costs seconds. The frozen
 build copies its bundled index to `%LOCALAPPDATA%\capstone-rag\index` once, so imported PDFs

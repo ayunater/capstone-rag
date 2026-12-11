@@ -1,3 +1,18 @@
+// Upload a PDF as raw bytes. The name travels in the query string, so the
+// server needs no multipart parser (Python 3.14 no longer ships `cgi`).
+export async function uploadPdf(file) {
+  const response = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/pdf' },
+    body: file,
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || `the upload returned ${response.status}`)
+  }
+  return payload
+}
+
 // One streaming request. The server writes newline-delimited JSON and closes;
 // `fetch` hands us the body as a byte stream, so we decode, split on newlines
 // and hand each event to the caller as soon as it lands.

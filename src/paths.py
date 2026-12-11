@@ -127,6 +127,16 @@ def pages_dir() -> Path:
     return index_dir() / "pages"
 
 
+def uploads_dir() -> Path:
+    """PDFs added from the window.
+
+    They live beside the index, not beside the source file they came from: an
+    upload has no original path on this machine, and the renderer must still be
+    able to open the page after a restart.
+    """
+    return index_dir() / "uploads"
+
+
 def pdfs_dir() -> Path:
     """Local PDFs; git-ignored because they are large and mostly third-party."""
     return resource_root() / "data" / "pdfs"

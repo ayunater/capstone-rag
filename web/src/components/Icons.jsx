@@ -56,6 +56,52 @@ export function Icon({ name, size = 18 }) {
           <path d="M12 19V5M6 11l6-6 6 6" />
         </svg>
       )
+    case 'text':
+      return (
+        <svg {...common}>
+          <path d="M5 6h14M5 10h14M5 14h9M5 18h6" />
+        </svg>
+      )
+    case 'image':
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+          <circle cx="9" cy="10" r="1.6" />
+          <path d="m4.5 17 4.7-4.6 3.3 3.2 2.6-2.5 4.4 4.4" />
+        </svg>
+      )
+    case 'table':
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+          <path d="M3.5 9.5h17M9.5 9.5v10M15 9.5v10" />
+        </svg>
+      )
+    case 'plus':
+      return (
+        <svg {...common}>
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      )
+    case 'arrow':
+      return (
+        <svg {...common}>
+          <path d="M6 18 18 6M9 6h9v9" />
+        </svg>
+      )
+    case 'close':
+      return (
+        <svg {...common}>
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      )
+    case 'sparkle':
+      return (
+        <svg {...common} strokeWidth={1.5}>
+          <path d="M12 3.5c.6 4.6 1.9 6 6.5 6.5-4.6.6-5.9 1.9-6.5 6.5-.6-4.6-1.9-5.9-6.5-6.5 4.6-.5 5.9-1.9 6.5-6.5Z" />
+          <path d="M18.5 15.5c.3 2 .9 2.6 2.9 2.9-2 .3-2.6.9-2.9 2.9-.3-2-.9-2.6-2.9-2.9 2-.3 2.6-.9 2.9-2.9Z" />
+        </svg>
+      )
     default:
       return null
   }

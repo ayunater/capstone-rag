@@ -8,10 +8,14 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+from urllib.parse import quote
 
 from src.answer import Answer, Source
+from src.library import LibraryError
 from src.pageimage import PageImageError, render_page
-from src.server import Api, serve
+from src.server import Api, document_overview, serve
 from src.suggestions import Suggestion
 from tests.helpers import make_pdf
 
@@ -149,6 +153,109 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(response.status, 400)
         response.read()
         connection.close()
+
+    # -- upload ----------------------------------------------------------
+
+    def upload_server(self, add):
+        uploads = tempfile.TemporaryDirectory()
+        self.addCleanup(uploads.cleanup)
+        api = Api(
+            session_factory=FakeSession,
+            overview=lambda: [],
+            add=add,
+            uploads=lambda: Path(uploads.name),
+        )
+        httpd = serve(api, port=0, static_dir=None)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        return httpd.server_address[1], Path(uploads.name)
+
+    def post_upload(self, port: int, name: str, data: bytes):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection.request(
+            "POST",
+            f"/api/upload?name={quote(name)}",
+            body=data,
+            headers={"Content-Type": "application/pdf"},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read() or b"{}")
+        connection.close()
+        return response.status, payload
+
+    def test_upload_saves_the_pdf_then_indexes_that_copy(self) -> None:
+        seen: list[Path] = []
+
+        def add(path: Path):
+            seen.append(Path(path))
+            return SimpleNamespace(doc_id="my-paper", page_count=4), 9, "built"
+
+        port, uploads = self.upload_server(add)
+        status, payload = self.post_upload(
+            port, "..\\my paper.pdf", b"%PDF-1.7\nfake body\n"
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(
+            payload,
+            {"id": "my-paper", "pages": 4, "chunks": 9, "status": "built"},
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0].parent, uploads)
+        self.assertEqual(seen[0].name, "my paper.pdf")
+        self.assertTrue(seen[0].is_file())
+
+        # A second file with the same name must not overwrite the first one.
+        status, _ = self.post_upload(port, "my paper.pdf", b"%PDF-1.7\nanother\n")
+        self.assertEqual(status, 201)
+        self.assertEqual(seen[1].name, "my paper (2).pdf")
+
+    def test_upload_refuses_a_non_pdf_and_removes_a_failed_copy(self) -> None:
+        def add(path: Path):
+            raise LibraryError("no extractable text")
+
+        port, uploads = self.upload_server(add)
+        status, payload = self.post_upload(port, "notes.pdf", b"not a pdf")
+        self.assertEqual(status, 415)
+        self.assertIn("not a PDF", payload["error"])
+
+        status, payload = self.post_upload(port, "notes.pdf", b"%PDF-1.7\nempty\n")
+        self.assertEqual(status, 400)
+        self.assertIn("extractable text", payload["error"])
+        self.assertEqual(list(uploads.iterdir()), [])
+
+        status, payload = self.post_upload(port, "notes.txt", b"%PDF-1.7\nx\n")
+        self.assertEqual(status, 400)
+        self.assertIn(".pdf", payload["error"])
+
+    def test_upload_size_cap_is_checked_before_reading(self) -> None:
+        port, _ = self.upload_server(lambda path: None)
+        with mock.patch("src.server.MAX_UPLOAD", 10):
+            status, payload = self.post_upload(port, "big.pdf", b"%PDF-" + b"x" * 20)
+        self.assertEqual(status, 413)
+        self.assertIn("96 MB", payload["error"])
+
+    def test_overview_marks_the_bundled_corpus(self) -> None:
+        index = SimpleNamespace(
+            records=[
+                {"doc_id": "demo-a", "page": 1},
+                {"doc_id": "demo-a", "page": 2},
+                {"doc_id": "my-paper", "page": 1},
+            ]
+        )
+        with mock.patch("src.server.load_index", return_value=index):
+            with mock.patch(
+                "src.server.library.read_registry",
+                return_value={"my-paper": {"path": "x"}},
+            ):
+                self.assertEqual(
+                    document_overview(),
+                    [
+                        {"id": "demo-a", "pages": 2, "demo": True},
+                        {"id": "my-paper", "pages": 1, "demo": False},
+                    ],
+                )
 
     # -- page images -----------------------------------------------------
 

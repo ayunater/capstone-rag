@@ -23,14 +23,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from src import paths
+from src import embed, library, paths
 from src.chat import ChatSession
+from src.loader import PdfError
 from src.pageimage import PageImageError, document_path, render_page
 from src.search import SearchError, load_index
 from src.suggestions import sample_questions
 
 DEFAULT_PORT = 8765
 WEB_DIST = paths.web_dist()
+MAX_UPLOAD = 96 * 1024 * 1024
 
 
 class ApiError(Exception):
@@ -42,19 +44,63 @@ class ApiError(Exception):
 
 
 def document_overview() -> list[dict]:
-    """Indexed documents with the number of distinct pages in the index."""
+    """Indexed documents with the number of distinct pages in the index.
+
+    ``demo`` marks the bundled corpus. Anything in ``library.json`` was added
+    from the window (or the CLI) and can be removed without editing the
+    manifest; the demo library is not removable from the UI.
+    """
     try:
         index = load_index()
     except SearchError:
         return []
 
+    try:
+        imported = library.read_registry()
+    except library.LibraryError:
+        imported = {}
+
     pages: dict[str, set[int]] = {}
     for record in index.records:
         pages.setdefault(record["doc_id"], set()).add(int(record["page"]))
     return [
-        {"id": doc_id, "pages": len(found)}
+        {
+            "id": doc_id,
+            "pages": len(found),
+            "demo": doc_id not in imported,
+        }
         for doc_id, found in sorted(pages.items())
     ]
+
+
+_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{n}" for n in range(1, 10)),
+    *(f"LPT{n}" for n in range(1, 10)),
+}
+
+
+def _safe_pdf_name(filename: str) -> str:
+    """A bare, ordinary .pdf name; browsers can send paths or odd characters."""
+    name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    name = "".join(ch for ch in name if ch.isprintable() and ch not in '<>:"|?*')
+    if not name.lower().endswith(".pdf"):
+        return ""
+    stem = name[:-4].strip(" .")[:100] or "upload"
+    if stem.upper() in _RESERVED:
+        stem = f"{stem}-upload"
+    return f"{stem}.pdf"
+
+
+def _free_name(target: Path) -> Path:
+    """Do not overwrite a PDF already sitting in the uploads folder."""
+    if not target.exists():
+        return target
+    for number in range(2, 1000):
+        candidate = target.with_name(f"{target.stem} ({number}).pdf")
+        if not candidate.exists():
+            return candidate
+    raise ApiError("too many uploads with that name", status=409)
 
 
 def page_url(doc_id: str, page: int) -> str:
@@ -77,12 +123,16 @@ class Api:
         suggestions=sample_questions,
         resolve=document_path,
         render=render_page,
+        add=library.add_pdf,
+        uploads=paths.uploads_dir,
     ) -> None:
         self._session_factory = session_factory
         self._overview = overview
         self._suggestions = suggestions
         self._resolve = resolve
         self._render = render
+        self._add = add
+        self._uploads = uploads
         self._sessions: dict[str, ChatSession] = {}
         self._lock = threading.Lock()
 
@@ -99,6 +149,39 @@ class Api:
             {"tag": item.tag, "question": item.question, "doc_id": item.doc_id}
             for item in self._suggestions()
         ]
+
+    def upload(self, filename: str, data: bytes) -> dict:
+        """Save a browser upload and index it beside the demo library.
+
+        The file is stored under ``index/uploads`` before it is embedded, because
+        ``add_pdf`` records the path it was given and page rendering reopens that
+        path later. Nothing in the demo corpus is touched: ``add_pdf`` only adds
+        a chunk file and a registry entry.
+        """
+        if not data:
+            raise ApiError("the uploaded file is empty", status=400)
+        if b"%PDF-" not in data[:1024]:
+            raise ApiError("that file is not a PDF", status=415)
+
+        name = _safe_pdf_name(filename)
+        if not name:
+            raise ApiError("the upload needs a .pdf filename", status=400)
+
+        uploads = paths.ensure(Path(self._uploads()))
+        target = _free_name(uploads / name)
+        target.write_bytes(data)
+        try:
+            document, chunks, status = self._add(target)
+        except (library.LibraryError, PdfError, embed.EmbedError) as exc:
+            target.unlink(missing_ok=True)
+            raise ApiError(str(exc), status=400) from exc
+
+        return {
+            "id": document.doc_id,
+            "pages": document.page_count,
+            "chunks": chunks,
+            "status": status,
+        }
 
     def page(self, doc_id: str, page: int, dpi: int | None = None) -> bytes:
         try:
@@ -260,7 +343,11 @@ def make_handler(api: Api, static_dir: Path | None = None):
             self._static(path)
 
         def do_POST(self) -> None:  # noqa: N802
-            if urlparse(self.path).path != "/api/ask":
+            parsed = urlparse(self.path)
+            if parsed.path == "/api/upload":
+                self._upload(parsed)
+                return
+            if parsed.path != "/api/ask":
                 self._not_found()
                 return
 
@@ -307,6 +394,37 @@ def make_handler(api: Api, static_dir: Path | None = None):
                     self.wfile.flush()
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+
+        def _upload(self, parsed) -> None:
+            query = parse_qs(parsed.query)
+            name = (query.get("name") or ["upload.pdf"])[0]
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length <= 0:
+                self._json({"error": "the uploaded file is empty"}, status=400)
+                return
+            if length > MAX_UPLOAD:
+                # The body is not read, so this connection cannot be reused.
+                self.close_connection = True
+                self._json(
+                    {"error": "that PDF is larger than 96 MB"}, status=413
+                )
+                return
+
+            data = self.rfile.read(length)
+            if len(data) != length:
+                self.close_connection = True
+                self._json({"error": "the upload was cut short"}, status=400)
+                return
+
+            try:
+                payload = api.upload(name, data)
+            except ApiError as exc:
+                self._json({"error": str(exc)}, status=exc.status)
+                return
+            self._json(payload, status=201)
 
         def _static(self, path: str) -> None:
             if static_dir is None:

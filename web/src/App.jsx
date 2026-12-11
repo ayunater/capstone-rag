@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { streamAsk } from './api'
+import { streamAsk, uploadPdf } from './api'
 import Nav from './components/Nav'
 import EmptyState from './components/EmptyState'
 import Conversation from './components/Conversation'
 import Composer from './components/Composer'
 import PagePane from './components/PagePane'
+import Documents from './components/Documents'
 import Placeholder from './components/Placeholder'
 
 const IDLE = { text: 'Ready.', hint: 'on-device · Ollama', tone: 'idle' }
@@ -15,6 +16,12 @@ function hintFor(scope) {
 
 function newSessionId() {
   return crypto.randomUUID()
+}
+
+async function fetchDocuments() {
+  const response = await fetch('/api/documents')
+  if (!response.ok) throw new Error(`/api/documents returned ${response.status}`)
+  return response.json()
 }
 
 export default function App() {
@@ -30,22 +37,21 @@ export default function App() {
   const [bootError, setBootError] = useState(null)
   const [focusToken, setFocusToken] = useState(0)
   const [now, setNow] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState(null)
 
   const session = useRef(newSessionId())
   const startedAt = useRef(0)
   const scroller = useRef(null)
   const stick = useRef(true)
+  const filePicker = useRef(null)
 
   // -- load what the index holds ------------------------------------------
 
   useEffect(() => {
     let alive = true
 
-    fetch('/api/documents')
-      .then((response) => {
-        if (!response.ok) throw new Error(`/api/documents returned ${response.status}`)
-        return response.json()
-      })
+    fetchDocuments()
       .then((docs) => {
         if (alive) setDocuments(docs)
       })
@@ -207,6 +213,60 @@ export default function App() {
     setFocusToken((token) => token + 1)
   }
 
+  const scopeTo = (docId) => {
+    setScope(docId)
+    setRoute('ask')
+    setFocusToken((token) => token + 1)
+  }
+
+  const startNew = () => {
+    clear()
+    setRoute('ask')
+  }
+
+  // -- uploading a PDF -----------------------------------------------------
+
+  const addPdf = useCallback(
+    async (file) => {
+      if (!file || uploading) return
+      setUploading(true)
+      setUploadError(null)
+      setStatus({
+        text: `Indexing ${file.name}…`,
+        hint: 'chunking and embedding on this machine',
+        tone: 'idle',
+      })
+      try {
+        const added = await uploadPdf(file)
+        setDocuments(await fetchDocuments())
+        setScope(added.id)
+        setRoute('documents')
+        setStatus({
+          text: `${added.id} added · ${added.pages} pages`,
+          hint: `${added.chunks} chunks · demo library kept`,
+          tone: 'ok',
+        })
+      } catch (error) {
+        setUploadError(String(error.message || error))
+        setRoute('documents')
+        setStatus({ text: 'The PDF was not added.', hint: 'see Documents', tone: 'error' })
+      } finally {
+        setUploading(false)
+      }
+    },
+    [uploading],
+  )
+
+  const choosePdf = () => {
+    if (!uploading) filePicker.current?.click()
+  }
+
+  const onPicked = (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) addPdf(file)
+  }
+
   const streamingStatus = busy
     ? {
         text: `Streaming… ${((now - startedAt.current) / 1000).toFixed(1)} s`,
@@ -217,9 +277,28 @@ export default function App() {
 
   return (
     <div className="app">
-      <Nav route={route} onRoute={setRoute} />
+      <input
+        ref={filePicker}
+        className="filepicker"
+        type="file"
+        accept="application/pdf,.pdf"
+        onChange={onPicked}
+        hidden
+      />
 
-      <main className="main">
+      <div className="shell">
+        <Nav
+          route={route}
+          onRoute={setRoute}
+          documents={documents}
+          scope={scope}
+          onDocument={scopeTo}
+          onNew={startNew}
+          onAddPdf={choosePdf}
+          uploading={uploading}
+        />
+
+        <main className="main">
         <div className="scroll" ref={scroller} onScroll={onScroll}>
           {route === 'ask' &&
             (turns.length === 0 ? (
@@ -227,6 +306,8 @@ export default function App() {
                 documents={documents}
                 suggestions={suggestions}
                 onSuggestion={pickSuggestion}
+                onAddPdf={choosePdf}
+                uploading={uploading}
                 error={bootError}
               />
             ) : (
@@ -234,19 +315,13 @@ export default function App() {
             ))}
 
           {route === 'documents' && (
-            <Placeholder title="Documents" week="week 4">
-              <p>
-                This page will list every indexed PDF with its page count, import one from disk
-                and remove one. Today the library lives on the command line:
-              </p>
-              <pre>
-                <code>python -m src.library add notes.pdf{'\n'}python -m src.library list</code>
-              </pre>
-              <p className="muted">
-                The index currently holds {documents.length}{' '}
-                {documents.length === 1 ? 'document' : 'documents'}.
-              </p>
-            </Placeholder>
+            <Documents
+              documents={documents}
+              uploading={uploading}
+              error={uploadError}
+              onAddPdf={choosePdf}
+              onAsk={scopeTo}
+            />
           )}
 
           {route === 'history' && (
@@ -293,7 +368,8 @@ export default function App() {
         )}
       </main>
 
-      <PagePane page={page} />
+        <PagePane page={page} />
+      </div>
     </div>
   )
 }

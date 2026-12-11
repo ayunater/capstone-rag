@@ -44,42 +44,65 @@ finished app should not look like a copy of this.
 
 The reference has no answer pane, so this is the one place we depart: an answer keeps its text
 in the main column and the cited page image opens in a side panel, with the `[n]` markers
-clickable and scrolling that panel to the page. That is the feature the plan calls "page image
-beside the answer"; the renderer and the panel are built; making the `[n]` markers in the
-answer clickable is still to come.
+clickable and the pane swapping to that page. Clicking the page itself opens it enlarged over
+the window, because a 300 px column is a preview, not a reading surface. That is the feature
+the plan calls "page image beside the answer", and it is built: the renderer, the pane, the
+markers and the enlarged view.
 
-## Where the window is now (26 Dec)
+## Where the window is now (28 Dec)
 
 ![First screen: greeting, indexed documents and three questions from the sheet](web-empty-26-dec.png)
 
 ![A real answer: source rows with page pills and thumbnails, cited page beside it](web-answer-26-dec.png)
 
-![The packaged build on first run: same screen, index copied from the bundle](web-packaged-26-dec.png)
+![Documents: the upload row and the bundled demo library below it](web-documents-26-dec.png)
 
-The first visual pass landed with the working window, not after it. On the same day the shell
-moved from PySide6 to React + Vite in a pywebview/WebView2 window; these screenshots are the
-React build, captured through Edge at 1260×820. The reason was iteration cost: CSS made the
-remaining layout work cheaper, while the Python pipeline stayed exactly where it was behind a
-loopback API. The Qt window was deleted, not kept as a second path.
+![The cited page opened enlarged over the window](web-page-zoom-26-dec.png)
 
-| Reference element | 26 Dec window | Next |
+The first visual pass landed with the working window, not after it; the second pass, on 28 Dec,
+took the reference's depth rather than only its structure. On 26 Dec the shell moved from
+PySide6 to React + Vite in a pywebview/WebView2 window; on 27 Dec that build got the loopback
+API and the installer. The reason was iteration cost: CSS made the remaining layout work
+cheaper, while the Python pipeline stayed exactly where it was. The Qt window was deleted, not
+kept as a second path.
+
+What the second pass changed:
+
+- **Type.** Inter is bundled (`web/public/fonts/`, SIL Open Font License) and served locally,
+  so the app does not wait on a CDN or depend on a system font.
+- **Depth.** The app fills the window: there is no inset rounded shell, because inside a real
+  window that reads as a window drawn inside a window. The columns sit edge to edge with
+  hairline rules, and depth comes from the cards and the detached composer. The reference's
+  outer frame is its browser, not its app.
+- **Greeting.** A display-size line with the key phrase highlighted, not a form label.
+- **Bento.** The empty state is a grid: a cream documents card with tag icons and three white
+  suggestion cards, each with the tag icon (definition, figure, table).
+- **Composer.** Detached from the column, rounded, with its own shadow and an icon send button.
+- **Navigation.** Brand mark, a filled **New chat**, icon-led workspace items, the indexed list
+  with page counts and a plus, and an on-device status card. The nav still explains itself.
+
+| Reference element | 28 Dec window | Next |
 | --- | --- | --- |
-| Left nav: Documents, Ask, History, Settings | present, with Ask selected; the other three open a short placeholder page | week 4 fills all three |
-| Two-line greeting: "Ask your PDFs" + one question | present | — |
-| Suggestion cards, three sample questions | present; each is a real question from `data/questions.jsonl`, one per tag, and clicking one sets the scope and fills the input | — |
-| Recently used documents card, with page counts | "Indexed documents": count and the first three ids with page counts, in index order, not recency | week 4, once the library tracks opens |
-| Source rows with document, page and thumbnail as pills | present: marker, document, page pill, green `image` pill once the render lands, 34×44 thumbnail rendered at 40 DPI | — |
-| One rounded composer, scope inside it, send affordance | rounded composer with the scope select inside it and an icon send button | week 6, once typing `@doc` replaces the select |
-| Quiet card on a tinted page, generous spacing | adopted: one white card on `#eef1f5`, 18 px card radii, hairline borders, one accent | — |
-| Answer text with the cited page beside it | done; `[n]` markers are buttons that open their page | — |
+| Left nav: Home, New Chat, Saved Files, Settings | brand, New chat, Ask, Documents, History, Settings; Documents is a real page, the other two are still short placeholders | week 4 fills History and Settings |
+| Greeting with one question | display greeting with a highlight | — |
+| Suggestion cards with one idea each | three real questions from `data/questions.jsonl`, one per tag; clicking sets that PDF's scope and fills the input | — |
+| Bento of a large card and small cards | Indexed documents card plus three suggestion cards; cream is reserved for the document card | — |
+| Recently viewed files card, with page counts | "Indexed documents": count, the first three ids, page counts, three tag icons; index order, not recency | week 4, once the library tracks opens |
+| Every list row carries its state | source rows: marker, document, page pill, green `image` pill once the render lands, 40×52 thumbnail | — |
+| Tag icons | definition, figure and table icons on the cards | — |
+| Floating composer with scope inside it | detached rounded composer, scope select inside it, icon send | week 6, once typing `@doc` replaces the select |
+| Answer text with the cited page beside it | done; `[n]` markers and source rows swap the pane, and the page opens enlarged | — |
+| Add a file from the input row | plus in the nav and on the documents card, plus an Add PDF button on Documents; a picked PDF is copied to `index/uploads`, embedded on this machine and listed under **Your PDFs** above the demo library | removal from the window |
 
-Two things the screenshots hide: long conversations scroll inside the main card, and the page
-pane scrolls a tall page rather than shrinking it. Both need a HiDPI check later.
+Three things the screenshots hide: long conversations scroll inside the work card, the page
+pane scrolls a tall page rather than shrinking it, and an upload blocks on embedding (the
+spinner is honest about the wait, but there is no percentage). All three need a HiDPI and a
+large-file check later.
 
-The gap is narrower than it was, but it is still a gap: the nav destinations are placeholders,
-history does not exist, and the composer is the last thing that should change, once scope
-behaviour has settled. Week 4 replaces the three placeholder pages; week 6 replaces the
-composer. The desktop build and its installer are wired now, but the installer still has to be
-run on a clean machine in week 5.
+The gap is narrower than it was, but it is still a gap. History and Settings are placeholders,
+there is no conversation history, an uploaded PDF can only be removed from the CLI, the
+composer still uses a select rather than `@doc`, and the native WebView2 window has not been
+captured — the screenshots are the same build in Edge. The installer is built; running it on a
+clean machine is week 5.
 
 
