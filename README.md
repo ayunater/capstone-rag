@@ -647,10 +647,11 @@ with its first visual pass, then moved from Qt to React + Vite in a pywebview wi
 PyInstaller and Inno Setup pipeline was carried over from the other desktop project. It runs
 the same session as the terminal, opens on the greeting with three questions from the sheet,
 streams the answer, and turns the cited pages into rows with pills and thumbnails beside the
-page image. Next is the rest of week 3: fix the biggest retrieval failure and record the rerun
-before and after, from the terminal and from the window. Week 4 fills the Documents, History and
-Settings nav pages; week 5 finishes packaging (clean-machine install, installer size, hardware
-fallback, storage); week 6 hooks in ColSmol and settles the composer (`docs/ui-reference.md`).
+page image. On 28 Dec the plus and the Documents page began adding PDFs through the window,
+with the eight demo PDFs kept in their own section. Next is the rest of week 4: History and
+Settings, removing an upload without the CLI, and the Settings Test button. Week 5 finishes
+packaging (clean-machine install, installer size, hardware fallback, storage); week 6 hooks in
+ColSmol and settles the composer (`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
 PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the
