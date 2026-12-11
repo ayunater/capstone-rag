@@ -16,6 +16,8 @@ the browser stores the conversation session per origin.
 from __future__ import annotations
 
 import argparse
+import json
+import secrets
 import sys
 import threading
 import urllib.error
@@ -34,8 +36,14 @@ def healthy(port: int, timeout: float = 0.7) -> bool:
     try:
         url = f"http://127.0.0.1:{port}/api/health"
         with urllib.request.urlopen(url, timeout=timeout) as response:
-            return response.status == 200
-    except (OSError, urllib.error.URLError, ValueError):
+            if response.status != 200:
+                return False
+            payload = json.loads(response.read() or b"{}")
+            return (
+                payload.get("app") == "capstone-rag"
+                and isinstance(payload.get("version"), str)
+            )
+    except (OSError, ValueError, urllib.error.URLError):
         return False
 
 
@@ -74,7 +82,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         url = f"http://127.0.0.1:{args.port}/"
         if not healthy(args.port):
-            server = serve(port=args.port, static_dir=dist)
+            server = serve(
+                port=args.port,
+                static_dir=dist,
+                token=secrets.token_urlsafe(24),
+            )
             threading.Thread(
                 target=server.serve_forever, name="capstone-api", daemon=True
             ).start()

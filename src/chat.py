@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import threading
 
 from src.answer import Answer, ask
 from src.ollama import OllamaError
@@ -42,6 +43,10 @@ _FOLLOW_UP = re.compile(
 )
 
 HISTORY_TURNS = 3
+
+
+class ChatBusy(Exception):
+    """A second question arrived while this session was still answering."""
 
 
 class ChatSession:
@@ -60,6 +65,10 @@ class ChatSession:
         self.hybrid = hybrid
         self.index = index if index is not None else load_index()
         self.turns: list[tuple[str, str]] = []
+        # The server can receive two asks for one tab (double-click, two windows
+        # sharing a session id). One answer at a time keeps the turns in order
+        # and keeps a scope change from landing halfway through a retrieval.
+        self._ask_lock = threading.Lock()
 
     def history(self) -> list[tuple[str, str]]:
         """The most recent turns, oldest first, for the prompt."""
@@ -74,18 +83,24 @@ class ChatSession:
         return question
 
     def ask(self, question: str, *, on_text=None) -> Answer:
-        answer = ask(
-            question,
-            index=self.index,
-            detailed=self.detailed,
-            doc_id=self.doc_id,
-            retrieval=self.retrieval_query(question),
-            history=self.history(),
-            on_text=on_text,
-            hybrid=self.hybrid,
-        )
-        self.turns.append((question.strip(), answer.text))
-        return answer
+        if not self._ask_lock.acquire(blocking=False):
+            raise ChatBusy("this conversation is already answering a question")
+        try:
+            question = question.strip()
+            answer = ask(
+                question,
+                index=self.index,
+                detailed=self.detailed,
+                doc_id=self.doc_id,
+                retrieval=self.retrieval_query(question),
+                history=self.history(),
+                on_text=on_text,
+                hybrid=self.hybrid,
+            )
+            self.turns.append((question, answer.text))
+            return answer
+        finally:
+            self._ask_lock.release()
 
 
 def print_sources(answer: Answer) -> None:

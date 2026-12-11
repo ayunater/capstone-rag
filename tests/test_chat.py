@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from src.answer import Answer
-from src.chat import HISTORY_TURNS, ChatSession
+from src.chat import HISTORY_TURNS, ChatBusy, ChatSession
 
 
 def reply(text: str = "ok") -> Answer:
@@ -85,6 +85,15 @@ class ChatSessionTest(unittest.TestCase):
         self.assertEqual(
             kwargs["history"], [("What states can a process be in?", "ok")]
         )
+
+    def test_a_second_ask_is_refused_while_one_is_running(self) -> None:
+        session = self.session()
+        session._ask_lock.acquire()
+        try:
+            with self.assertRaises(ChatBusy):
+                session.ask("a second question")
+        finally:
+            session._ask_lock.release()
 
     def test_ask_forwards_the_live_text_sink(self) -> None:
         sink = lambda piece: None

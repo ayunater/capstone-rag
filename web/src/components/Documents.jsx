@@ -1,6 +1,6 @@
 import { Icon } from './Icons'
 
-export default function Documents({ documents, uploading, error, onAddPdf, onAsk }) {
+export default function Documents({ documents, uploading, removing, error, onAddPdf, onAsk, onRemove }) {
   const demo = documents.filter((doc) => doc.demo)
   const mine = documents.filter((doc) => !doc.demo)
 
@@ -36,7 +36,13 @@ export default function Documents({ documents, uploading, error, onAddPdf, onAsk
         {mine.length > 0 && (
           <div className="docrows">
             {mine.map((doc) => (
-              <DocRow key={doc.id} doc={doc} onAsk={onAsk} />
+              <DocRow
+                key={doc.id}
+                doc={doc}
+                onAsk={onAsk}
+                onRemove={onRemove}
+                removing={removing === doc.id}
+              />
             ))}
           </div>
         )}
@@ -78,7 +84,7 @@ export default function Documents({ documents, uploading, error, onAddPdf, onAsk
   )
 }
 
-function DocRow({ doc, onAsk }) {
+function DocRow({ doc, onAsk, onRemove, removing }) {
   return (
     <div className="docrow">
       <span className="docrowicon">
@@ -95,6 +101,18 @@ function DocRow({ doc, onAsk }) {
         Ask
         <Icon name="arrow" size={13} />
       </button>
+      {onRemove && (
+        <button
+          type="button"
+          className="removedoc"
+          onClick={() => onRemove(doc.id)}
+          disabled={removing}
+          title={`Remove ${doc.id} from the index`}
+          aria-label={`Remove ${doc.id}`}
+        >
+          {removing ? <span className="spinner" /> : <Icon name="close" size={14} />}
+        </button>
+      )}
     </div>
   )
 }

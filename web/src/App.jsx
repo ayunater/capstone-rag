@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { streamAsk, uploadPdf } from './api'
+import { removePdf, streamAsk, uploadPdf } from './api'
 import Nav from './components/Nav'
 import EmptyState from './components/EmptyState'
 import Conversation from './components/Conversation'
@@ -39,6 +39,7 @@ export default function App() {
   const [now, setNow] = useState(0)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState(null)
+  const [removing, setRemoving] = useState('')
 
   const session = useRef(newSessionId())
   const startedAt = useRef(0)
@@ -267,6 +268,36 @@ export default function App() {
     if (file) addPdf(file)
   }
 
+  // Removing a PDF drops its chunks and its saved copy. Start a new chat after
+  // it, because the old turns may cite a page that no longer has a file.
+  const removeDocument = useCallback(
+    async (docId) => {
+      if (removing || uploading || busy) return
+      if (!window.confirm(`Remove ${docId} from the index?`)) return
+      setRemoving(docId)
+      setUploadError(null)
+      try {
+        await removePdf(docId)
+        setDocuments(await fetchDocuments())
+        if (scope === docId) setScope('')
+        clear()
+        setRoute('documents')
+        setStatus({
+          text: `${docId} removed.`,
+          hint: 'the demo library is unchanged',
+          tone: 'ok',
+        })
+      } catch (error) {
+        setUploadError(String(error.message || error))
+        setRoute('documents')
+        setStatus({ text: 'The PDF was not removed.', hint: 'see Documents', tone: 'error' })
+      } finally {
+        setRemoving('')
+      }
+    },
+    [removing, uploading, busy, scope],
+  )
+
   const streamingStatus = busy
     ? {
         text: `Streaming… ${((now - startedAt.current) / 1000).toFixed(1)} s`,
@@ -318,9 +349,11 @@ export default function App() {
             <Documents
               documents={documents}
               uploading={uploading}
+              removing={removing}
               error={uploadError}
               onAddPdf={choosePdf}
               onAsk={scopeTo}
+              onRemove={removeDocument}
             />
           )}
 

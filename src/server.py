@@ -1,38 +1,51 @@
 """Local HTTP API and static host for the React desktop window.
 
 The window is a browser view (Edge WebView2 through pywebview), so the React
-front end cannot import Python. This module is the seam: four JSON endpoints and
-one streaming endpoint that drives the same ``ChatSession`` the terminal uses.
+front end cannot import Python. This module is the seam: five JSON endpoints and
+one streaming endpoint that drive the same ``ChatSession`` the terminal uses.
 
     python -m src.server                 # serve web/dist on 127.0.0.1:8765
     python -m src.server --port 8765
 
-Why stdlib: the API is one process on loopback with no authentication needs.
-FastAPI would add a dependency and a second server model for no capability the
-window uses. The streaming reply is newline-delimited JSON, which ``fetch``
-reads with a ``ReadableStream`` and the browser displays piece by piece.
+Why stdlib: the API is one process on loopback. FastAPI would add a dependency
+and a second server model for no capability the window uses. The streaming reply
+is newline-delimited JSON, which ``fetch`` reads with a ``ReadableStream`` and
+the browser displays piece by piece.
+
+Loopback is not a security boundary on its own: a web page can still POST to
+127.0.0.1. So the packaged server checks the Host header, refuses cross-origin
+CORS, requires an API token injected into the served HTML, and accepts only the
+content types its own front end sends.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import logging
 import mimetypes
+import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from src import embed, library, paths
-from src.chat import ChatSession
+from src.chat import ChatBusy, ChatSession
 from src.loader import PdfError
 from src.pageimage import PageImageError, document_path, render_page
 from src.search import SearchError, load_index
 from src.suggestions import sample_questions
 
 DEFAULT_PORT = 8765
+SERVER_VERSION = "0.2"
 WEB_DIST = paths.web_dist()
 MAX_UPLOAD = 96 * 1024 * 1024
+MAX_JSON = 64 * 1024
+MAX_SESSIONS = 20
+
+log = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
@@ -124,7 +137,9 @@ class Api:
         resolve=document_path,
         render=render_page,
         add=library.add_pdf,
+        remove=library.remove_document,
         uploads=paths.uploads_dir,
+        load=load_index,
     ) -> None:
         self._session_factory = session_factory
         self._overview = overview
@@ -132,23 +147,63 @@ class Api:
         self._resolve = resolve
         self._render = render
         self._add = add
+        self._remove = remove
         self._uploads = uploads
+        self._load = load
         self._sessions: dict[str, ChatSession] = {}
-        self._lock = threading.Lock()
+        # One copy of the index for every session and one cached document list.
+        # Reloading 19 MB of vectors per tab, per Clear or per /api/health was
+        # the slowest thing the window did on a cold start.
+        self._search_index = None
+        self._documents: list[dict] | None = None
+        self._lock = threading.RLock()
 
     # -- reads -----------------------------------------------------------
 
     def health(self) -> dict:
-        return {"ok": True, "documents": len(self._overview())}
+        """A constant-time answer: the shell probes this on every launch."""
+        return {"ok": True, "app": "capstone-rag", "version": SERVER_VERSION}
 
     def documents(self) -> list[dict]:
-        return self._overview()
+        with self._lock:
+            if self._documents is None:
+                self._documents = self._overview()
+            return self._documents
 
     def suggestions(self) -> list[dict]:
         return [
             {"tag": item.tag, "question": item.question, "doc_id": item.doc_id}
             for item in self._suggestions()
         ]
+
+    def search_index(self):
+        """The shared index, loaded once and replaced when the library changes."""
+        with self._lock:
+            if self._search_index is None:
+                self._search_index = self._load()
+            return self._search_index
+
+    def _reload_library(self) -> None:
+        """Drop the document cache and point open conversations at the new index.
+
+        Existing sessions keep their turns, so adding a PDF does not wipe the
+        chat; they only swap the index object. That is what makes a newly
+        uploaded document searchable without pressing Clear first.
+        """
+        with self._lock:
+            self._documents = None
+            self._search_index = None
+            sessions = list(self._sessions.values())
+        index = None
+        if sessions:
+            try:
+                index = self.search_index()
+            except SearchError:
+                index = None
+        with self._lock:
+            for session in sessions:
+                if hasattr(session, "index"):
+                    session.index = index
 
     def upload(self, filename: str, data: bytes) -> dict:
         """Save a browser upload and index it beside the demo library.
@@ -160,7 +215,7 @@ class Api:
         """
         if not data:
             raise ApiError("the uploaded file is empty", status=400)
-        if b"%PDF-" not in data[:1024]:
+        if not data.startswith(b"%PDF-"):
             raise ApiError("that file is not a PDF", status=415)
 
         name = _safe_pdf_name(filename)
@@ -176,12 +231,37 @@ class Api:
             target.unlink(missing_ok=True)
             raise ApiError(str(exc), status=400) from exc
 
+        self._reload_library()
         return {
             "id": document.doc_id,
             "pages": document.page_count,
             "chunks": chunks,
             "status": status,
         }
+
+    def remove(self, doc_id: str) -> dict:
+        """Remove a PDF added from the window; the bundled corpus is refused."""
+        try:
+            entry = library.read_registry().get(doc_id, {})
+            self._remove(doc_id)
+        except library.LibraryError as exc:
+            raise ApiError(str(exc), status=400) from exc
+
+        self._drop_upload(entry.get("path", ""))
+        self._reload_library()
+        return {"id": doc_id, "removed": True}
+
+    def _drop_upload(self, path: str) -> None:
+        """Delete the server's copy, never a PDF the user added from elsewhere."""
+        if not path:
+            return
+        candidate = Path(path)
+        try:
+            inside = candidate.resolve().is_relative_to(Path(self._uploads()).resolve())
+        except OSError:
+            return
+        if inside:
+            candidate.unlink(missing_ok=True)
 
     def page(self, doc_id: str, page: int, dpi: int | None = None) -> bytes:
         try:
@@ -202,8 +282,12 @@ class Api:
         with self._lock:
             session = self._sessions.get(key)
             if session is None:
-                session = self._session_factory(doc_id=doc_id)
+                session = self._session_factory(
+                    doc_id=doc_id, index=self.search_index()
+                )
                 self._sessions[key] = session
+                while len(self._sessions) > MAX_SESSIONS:
+                    self._sessions.pop(next(iter(self._sessions)))
             else:
                 session.doc_id = doc_id or None
         return session
@@ -231,7 +315,11 @@ class Api:
                 question,
                 on_text=lambda piece: emit({"type": "piece", "text": piece}),
             )
+        except ChatBusy as exc:
+            emit({"type": "error", "message": str(exc)})
+            return
         except Exception as exc:  # surfaced as an event, never a dead socket
+            log.exception("the question failed")
             emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
             return
 
@@ -262,9 +350,15 @@ class Api:
             )
 
 
-def make_handler(api: Api, static_dir: Path | None = None):
+def make_handler(
+    api: Api,
+    static_dir: Path | None = None,
+    *,
+    token: str | None = None,
+    origins: tuple[str, ...] = (),
+):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "capstone-rag/0.2"
+        server_version = f"capstone-rag/{SERVER_VERSION}"
         # HTTP/1.0 makes browsers ignore Transfer-Encoding: chunked, so the hex
         # chunk length leaked into the NDJSON body. The stream is chunked by
         # hand below, which requires 1.1.
@@ -276,9 +370,37 @@ def make_handler(api: Api, static_dir: Path | None = None):
         # -- helpers -----------------------------------------------------
 
         def _cors(self) -> None:
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "content-type")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            """Only answer a dev origin that was explicitly allowed.
+
+            The packaged window is same-origin, so it needs no CORS header at
+            all. The old wildcard let any web page call this API.
+            """
+            origin = self.headers.get("Origin")
+            if origin and origin in origins:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-api-token")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+
+        def _host_ok(self) -> bool:
+            """Reject DNS-rebinding: the Host must name this loopback server."""
+            host = (self.headers.get("Host") or "").strip()
+            name, _, port = host.partition(":")
+            if name not in {"127.0.0.1", "localhost"}:
+                return False
+            return not port or port == str(self.server.server_address[1])
+
+        def _token_ok(self) -> bool:
+            if not token:
+                return True
+            supplied = self.headers.get("X-API-Token") or ""
+            return secrets.compare_digest(supplied, token)
+
+        def _forbidden(self, message: str = "forbidden") -> None:
+            self._json({"error": message}, status=403)
+
+        def _content_type(self) -> str:
+            return (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
 
         def _json(self, payload, status: int = 200) -> None:
             body = json.dumps(payload).encode("utf-8")
@@ -301,6 +423,9 @@ def make_handler(api: Api, static_dir: Path | None = None):
             self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
+            if not self._host_ok():
+                self._forbidden("this API only answers on loopback")
+                return
             parsed = urlparse(self.path)
             path = parsed.path
 
@@ -343,6 +468,14 @@ def make_handler(api: Api, static_dir: Path | None = None):
             self._static(path)
 
         def do_POST(self) -> None:  # noqa: N802
+            if not self._host_ok():
+                self.close_connection = True
+                self._forbidden("this API only answers on loopback")
+                return
+            if not self._token_ok():
+                self.close_connection = True
+                self._forbidden("missing or wrong API token")
+                return
             parsed = urlparse(self.path)
             if parsed.path == "/api/upload":
                 self._upload(parsed)
@@ -353,6 +486,20 @@ def make_handler(api: Api, static_dir: Path | None = None):
 
             try:
                 length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length > MAX_JSON:
+                self.close_connection = True
+                self._json({"error": "the question is too large"}, status=413)
+                return
+            if self._content_type() != "application/json":
+                self._drain(length)
+                self._json({"error": "expected application/json"}, status=415)
+                return
+            if length <= 0:
+                self._json({"error": "the request body is empty"}, status=400)
+                return
+            try:
                 payload = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(payload, dict):
                     raise ApiError("body must be a JSON object")
@@ -387,6 +534,7 @@ def make_handler(api: Api, static_dir: Path | None = None):
             except ApiError as exc:
                 emit({"type": "error", "message": str(exc)})
             except Exception as exc:  # a bug in the handler still ends the stream
+                log.exception("the streaming handler failed")
                 emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
             finally:
                 try:
@@ -395,6 +543,41 @@ def make_handler(api: Api, static_dir: Path | None = None):
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
+        def do_DELETE(self) -> None:  # noqa: N802
+            if not self._host_ok():
+                self._forbidden("this API only answers on loopback")
+                return
+            if not self._token_ok():
+                self._forbidden("missing or wrong API token")
+                return
+            parsed = urlparse(self.path)
+            if parsed.path != "/api/documents":
+                self._not_found()
+                return
+            doc_id = (parse_qs(parsed.query).get("doc") or [""])[0]
+            if not doc_id:
+                self._json({"error": "a document id is required"}, status=400)
+                return
+            try:
+                payload = api.remove(doc_id)
+            except ApiError as exc:
+                self._json({"error": str(exc)}, status=exc.status)
+                return
+            self._json(payload)
+
+        def _drain(self, length: int) -> None:
+            """Read and throw away a body we are refusing.
+
+            Closing a socket that still has unread bytes makes Windows answer
+            with RST, so the client sees a dead connection instead of our 415.
+            """
+            remaining = length
+            while remaining > 0:
+                piece = self.rfile.read(min(remaining, 64 * 1024))
+                if not piece:
+                    break
+                remaining -= len(piece)
+
         def _upload(self, parsed) -> None:
             query = parse_qs(parsed.query)
             name = (query.get("name") or ["upload.pdf"])[0]
@@ -402,15 +585,19 @@ def make_handler(api: Api, static_dir: Path | None = None):
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = 0
-            if length <= 0:
-                self._json({"error": "the uploaded file is empty"}, status=400)
-                return
             if length > MAX_UPLOAD:
-                # The body is not read, so this connection cannot be reused.
+                # The body is deliberately not read; close so the client stops.
                 self.close_connection = True
                 self._json(
                     {"error": "that PDF is larger than 96 MB"}, status=413
                 )
+                return
+            if self._content_type() != "application/pdf":
+                self._drain(length)
+                self._json({"error": "expected application/pdf"}, status=415)
+                return
+            if length <= 0:
+                self._json({"error": "the uploaded file is empty"}, status=400)
                 return
 
             data = self.rfile.read(length)
@@ -446,6 +633,11 @@ def make_handler(api: Api, static_dir: Path | None = None):
                 return
 
             data = target.read_bytes()
+            if token and target.name == "index.html":
+                snippet = (
+                    f'<meta name="api-token" content="{html.escape(token)}">'
+                ).encode("utf-8")
+                data = data.replace(b"<head>", b"<head>" + snippet, 1)
             content_type = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
             if target.suffix in (".html", ".js", ".css"):
                 content_type += "; charset=utf-8"
@@ -466,9 +658,13 @@ def serve(
     port: int = DEFAULT_PORT,
     host: str = "127.0.0.1",
     static_dir: Path | None = WEB_DIST,
+    token: str | None = None,
+    origins: tuple[str, ...] = (),
 ) -> ThreadingHTTPServer:
     """Bind the server without blocking; the caller runs ``serve_forever``."""
-    handler = make_handler(api or Api(), static_dir)
+    handler = make_handler(
+        api or Api(), static_dir, token=token, origins=origins
+    )
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -482,7 +678,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    server = serve(port=args.port, static_dir=None if args.no_static else WEB_DIST)
+    static_dir = None if args.no_static else WEB_DIST
+    token = secrets.token_urlsafe(24) if static_dir is not None else None
+    server = serve(port=args.port, static_dir=static_dir, token=token)
     host, port = server.server_address[:2]
     print(f"Serving on http://{host}:{port}/  (Ctrl+C to stop)")
     try:

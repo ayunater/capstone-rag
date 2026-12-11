@@ -15,14 +15,15 @@ from urllib.parse import quote
 from src.answer import Answer, Source
 from src.library import LibraryError
 from src.pageimage import PageImageError, render_page
-from src.server import Api, document_overview, serve
+from src.server import Api, ApiError, document_overview, serve
 from src.suggestions import Suggestion
 from tests.helpers import make_pdf
 
 
 class FakeSession:
-    def __init__(self, doc_id=None) -> None:
+    def __init__(self, doc_id=None, index=None) -> None:
         self.doc_id = doc_id
+        self.index = index
         self.calls: list[tuple[str, str | None]] = []
 
     def ask(self, question: str, *, on_text=None) -> Answer:
@@ -54,6 +55,7 @@ class ServerTest(unittest.TestCase):
             suggestions=lambda: [
                 Suggestion("definition", "What is a process?", "doc-a")
             ],
+            load=lambda: SimpleNamespace(documents=lambda: {"doc-a": 3}),
         )
         self.httpd = serve(self.api, port=0, static_dir=None)
         self.thread = threading.Thread(
@@ -85,8 +87,13 @@ class ServerTest(unittest.TestCase):
     def test_health_documents_and_suggestions(self) -> None:
         status, headers, data = self.request("GET", "/api/health")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(data), {"ok": True, "documents": 1})
-        self.assertEqual(headers["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(
+            json.loads(data),
+            {"ok": True, "app": "capstone-rag", "version": "0.2"},
+        )
+        # The packaged window is same-origin; a wildcard would let any page
+        # in the user's browser call this API.
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
 
         _, _, data = self.request("GET", "/api/documents")
         self.assertEqual(json.loads(data), [{"id": "doc-a", "pages": 3}])
@@ -148,11 +155,97 @@ class ServerTest(unittest.TestCase):
 
     def test_bad_json_is_a_400(self) -> None:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        connection.request("POST", "/api/ask", body=b"{not json")
+        connection.request(
+            "POST",
+            "/api/ask",
+            body=b"{not json",
+            headers={"Content-Type": "application/json"},
+        )
         response = connection.getresponse()
         self.assertEqual(response.status, 400)
         response.read()
         connection.close()
+
+    def test_health_does_not_load_the_index(self) -> None:
+        api = Api(
+            overview=mock.Mock(side_effect=AssertionError("index loaded")),
+            load=mock.Mock(side_effect=AssertionError("index loaded")),
+        )
+        self.assertEqual(
+            api.health(),
+            {"ok": True, "app": "capstone-rag", "version": "0.2"},
+        )
+        api._overview.assert_not_called()
+        api._load.assert_not_called()
+
+    def test_documents_are_cached_until_the_library_changes(self) -> None:
+        calls = []
+
+        def overview():
+            calls.append(1)
+            return [{"id": "doc-a", "pages": 3}]
+
+        uploads = tempfile.TemporaryDirectory()
+        self.addCleanup(uploads.cleanup)
+        api = Api(
+            overview=overview,
+            add=lambda path: (
+                SimpleNamespace(doc_id="my-paper", page_count=1),
+                1,
+                "built",
+            ),
+            uploads=lambda: Path(uploads.name),
+            load=lambda: SimpleNamespace(),
+        )
+        self.assertEqual(api.documents(), [{"id": "doc-a", "pages": 3}])
+        api.documents()
+        self.assertEqual(len(calls), 1)
+
+        api.upload("paper.pdf", b"%PDF-1.7\nx\n")
+        api.documents()
+        self.assertEqual(len(calls), 2)
+
+    def test_sessions_share_one_index_and_are_capped(self) -> None:
+        loads = []
+
+        def load():
+            loads.append(1)
+            return SimpleNamespace(name="index")
+
+        api = Api(
+            session_factory=FakeSession,
+            overview=lambda: [],
+            load=load,
+        )
+        first = api.session("one", None)
+        second = api.session("two", None)
+        self.assertIs(first.index, second.index)
+        self.assertEqual(loads, [1])
+
+        for number in range(30):
+            api.session(f"s{number}", None)
+        self.assertLessEqual(len(api._sessions), 20)
+
+    def test_upload_swaps_the_index_under_an_open_session(self) -> None:
+        indexes = [SimpleNamespace(name="before"), SimpleNamespace(name="after")]
+        uploads = tempfile.TemporaryDirectory()
+        self.addCleanup(uploads.cleanup)
+        api = Api(
+            session_factory=FakeSession,
+            overview=lambda: [],
+            add=lambda path: (
+                SimpleNamespace(doc_id="my-paper", page_count=1),
+                1,
+                "built",
+            ),
+            uploads=lambda: Path(uploads.name),
+            load=lambda: indexes.pop(0),
+        )
+        session = api.session("one", None)
+        before = session.index
+        api.upload("paper.pdf", b"%PDF-1.7\nx\n")
+        self.assertIsNot(session.index, before)
+        self.assertEqual(session.index.name, "after")
 
     # -- upload ----------------------------------------------------------
 
@@ -164,6 +257,7 @@ class ServerTest(unittest.TestCase):
             overview=lambda: [],
             add=add,
             uploads=lambda: Path(uploads.name),
+            load=lambda: SimpleNamespace(),
         )
         httpd = serve(api, port=0, static_dir=None)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -256,6 +350,192 @@ class ServerTest(unittest.TestCase):
                         {"id": "my-paper", "pages": 1, "demo": False},
                     ],
                 )
+
+    # -- request hardening ----------------------------------------------
+
+    def test_host_header_must_name_loopback(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection.request("GET", "/api/health", headers={"Host": "evil.example"})
+        response = connection.getresponse()
+        self.assertEqual(response.status, 403)
+        response.read()
+        connection.close()
+
+    def test_ask_requires_json_and_a_small_body(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection.request(
+            "POST", "/api/ask", body=b"question=hi",
+            headers={"Content-Type": "text/plain"},
+        )
+        response = connection.getresponse()
+        self.assertEqual(response.status, 415)
+        response.read()
+        connection.close()
+
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        with mock.patch("src.server.MAX_JSON", 20):
+            connection.request(
+                "POST",
+                "/api/ask",
+                body=b'{"question":"' + b"x" * 40 + b'"}',
+                headers={"Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413)
+            response.read()
+        connection.close()
+
+    def test_token_is_injected_into_the_page_and_required_on_posts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            (dist / "index.html").write_text(
+                "<html><head></head><body>hi</body></html>", encoding="utf-8"
+            )
+            api = Api(
+                session_factory=FakeSession,
+                overview=lambda: [],
+                load=lambda: SimpleNamespace(),
+            )
+            httpd = serve(api, port=0, static_dir=dist, token="secret")
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(httpd.server_close)
+            self.addCleanup(httpd.shutdown)
+            port = httpd.server_address[1]
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection.request("GET", "/")
+            response = connection.getresponse()
+            page = response.read().decode()
+            self.assertIn('name="api-token" content="secret"', page)
+            connection.close()
+
+            body = json.dumps({"question": "hi", "session": "s"}).encode()
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection.request(
+                "POST", "/api/ask", body=body,
+                headers={"Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 403)
+            response.read()
+            connection.close()
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection.request(
+                "POST", "/api/ask", body=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-API-Token": "secret",
+                },
+            )
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            response.read()
+            connection.close()
+
+    def test_cors_is_only_for_an_allowed_dev_origin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "index.html").write_text("<h1>hi</h1>", encoding="utf-8")
+            httpd = serve(
+                Api(overview=lambda: []),
+                port=0,
+                static_dir=Path(tmp),
+                origins=("http://127.0.0.1:5173",),
+            )
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(httpd.server_close)
+            self.addCleanup(httpd.shutdown)
+            port = httpd.server_address[1]
+
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection.request(
+                "GET",
+                "/api/health",
+                headers={"Origin": "http://127.0.0.1:5173"},
+            )
+            response = connection.getresponse()
+            self.assertEqual(
+                response.getheader("Access-Control-Allow-Origin"),
+                "http://127.0.0.1:5173",
+            )
+            response.read()
+
+            connection.request(
+                "GET", "/api/health", headers={"Origin": "https://evil.example"}
+            )
+            response = connection.getresponse()
+            self.assertIsNone(response.getheader("Access-Control-Allow-Origin"))
+            response.read()
+            connection.close()
+
+    # -- removal ---------------------------------------------------------
+
+    def test_remove_deletes_the_saved_copy_only(self) -> None:
+        uploads = tempfile.TemporaryDirectory()
+        self.addCleanup(uploads.cleanup)
+        original = tempfile.TemporaryDirectory()
+        self.addCleanup(original.cleanup)
+        inside = Path(uploads.name) / "paper.pdf"
+        inside.write_bytes(b"%PDF-1.7\n")
+        outside = Path(original.name) / "original.pdf"
+        outside.write_bytes(b"%PDF-1.7\n")
+        removed = []
+        api = Api(
+            overview=lambda: [],
+            remove=lambda doc_id: removed.append(doc_id) or doc_id,
+            uploads=lambda: Path(uploads.name),
+            load=lambda: SimpleNamespace(),
+        )
+
+        with mock.patch(
+            "src.server.library.read_registry",
+            return_value={"paper": {"path": str(inside)}},
+        ):
+            self.assertEqual(api.remove("paper"), {"id": "paper", "removed": True})
+        self.assertFalse(inside.exists())
+        self.assertEqual(removed, ["paper"])
+
+        with mock.patch(
+            "src.server.library.read_registry",
+            return_value={"paper": {"path": str(outside)}},
+        ):
+            api.remove("paper")
+        self.assertTrue(outside.exists())
+
+    def test_remove_refuses_a_demo_document(self) -> None:
+        def remove(doc_id):
+            raise LibraryError(f"{doc_id!r} was not added through src.library")
+
+        api = Api(
+            overview=lambda: [],
+            remove=remove,
+            uploads=lambda: "/nowhere",
+        )
+        with self.assertRaises(ApiError) as caught:
+            api.remove("ostep-cpu-intro")
+        self.assertIn("was not added", str(caught.exception))
+
+    def test_remove_endpoint_reports_the_refusal(self) -> None:
+        def remove(doc_id):
+            raise LibraryError("that is a bundled document")
+
+        api = Api(overview=lambda: [], remove=remove, uploads=lambda: "/nowhere")
+        httpd = serve(api, port=0, static_dir=None)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", httpd.server_address[1], timeout=10
+        )
+        connection.request("DELETE", "/api/documents?doc=ostep-cpu-intro")
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+        self.assertEqual(response.status, 400)
+        self.assertIn("bundled", payload["error"])
+        connection.close()
 
     # -- page images -----------------------------------------------------
 

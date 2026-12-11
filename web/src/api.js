@@ -1,14 +1,34 @@
+// The packaged server injects a token into index.html and refuses POST/DELETE
+// without it. A dev build served by Vite has no meta tag, so the header is
+// simply omitted there (the API runs API-only, same as before).
+function apiHeaders(extra = {}) {
+  const token = document.querySelector('meta[name="api-token"]')?.content
+  return token ? { ...extra, 'X-API-Token': token } : extra
+}
+
 // Upload a PDF as raw bytes. The name travels in the query string, so the
 // server needs no multipart parser (Python 3.14 no longer ships `cgi`).
 export async function uploadPdf(file) {
   const response = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/pdf' },
+    headers: apiHeaders({ 'Content-Type': 'application/pdf' }),
     body: file,
   })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
     throw new Error(payload.error || `the upload returned ${response.status}`)
+  }
+  return payload
+}
+
+export async function removePdf(docId) {
+  const response = await fetch(`/api/documents?doc=${encodeURIComponent(docId)}`, {
+    method: 'DELETE',
+    headers: apiHeaders(),
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || `the removal returned ${response.status}`)
   }
   return payload
 }
@@ -19,7 +39,7 @@ export async function uploadPdf(file) {
 export async function streamAsk({ question, doc, session }, onEvent) {
   const response = await fetch('/api/ask', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: apiHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ question, doc: doc || null, session }),
   })
 
