@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         webview.create_window(
-            "capstone-rag",
+            "pixeloPDF",
             url,
             width=1280,
             height=840,

@@ -3,8 +3,11 @@
 //   python -m src.server --port 8777   # then
 //   node scripts/pane-check.mjs
 //
-// It asks a question, opens the third source row, then an [n] marker, and
-// checks that each click changes the page URL *and* that the image loads.
+// It asks a question, opens a source row, then an [n] marker, and checks that
+// each click opens *that row's* page and that the image loads. Expected values
+// are read from the clicked row rather than hard-coded, because sources are
+// sorted cited-first and the order changes with the answer.
+//
 // This is the check that caught a source object ({doc_id}) being passed where
 // the pane expected {doc, page}, which requested doc=undefined and 404'd.
 import { chromium } from 'playwright'
@@ -41,17 +44,31 @@ async function assertPage(label, expectedDoc, expectedPage) {
   if (size === '0x0') problems.push(`${label}: image did not load`)
 }
 
-const sources = await page.locator('.sourcerow').count()
-if (sources < 3) problems.push(`only ${sources} source rows`)
+const rows = await page.locator('.sourcerow').evaluateAll((els) =>
+  els.map((el) => ({
+    marker: el.querySelector('.marker')?.textContent?.trim(),
+    doc: el.querySelector('.srcdoc')?.textContent?.trim(),
+    page: Number(el.querySelector('.pagepill')?.textContent?.replace(/^p/, '')),
+  })),
+)
 
-await assertPage('first source', 'ostep-cpu-intro', 10)
+if (rows.length < 3) problems.push(`only ${rows.length} source rows`)
+
+// The answer opens the first cited page (the list is cited-first), so the
+// first row is what the pane should already show.
+await assertPage('first source', rows[0].doc, rows[0].page)
+
 await page.locator('.sourcerow').nth(2).click()
 await page.waitForTimeout(600)
-await assertPage('third row', 'ostep-cpu-intro', 9)
+await assertPage('third row', rows[2].doc, rows[2].page)
 
-await page.locator('.cite').nth(1).click()
+const cite = page.locator('.cite').nth(1)
+const marker = (await cite.innerText()).trim()
+await cite.click()
 await page.waitForTimeout(600)
-await assertPage('citation marker', 'ostep-cpu-intro', 10)
+const cited = rows.find((row) => row.marker === marker)
+if (!cited) problems.push(`no source row for marker ${marker}`)
+else await assertPage('citation marker', cited.doc, cited.page)
 
 await page.locator('.pagebutton').click()
 await page.waitForSelector('.lightbox')

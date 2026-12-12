@@ -49,60 +49,60 @@ the window, because a 300 px column is a preview, not a reading surface. That is
 the plan calls "page image beside the answer", and it is built: the renderer, the pane, the
 markers and the enlarged view.
 
-## Where the window is now (28 Dec)
+## Where the window is now (29 Dec)
 
-![First screen: greeting, indexed documents and three questions from the sheet](web-empty-26-dec.png)
+![First screen: terminal-style greeting, indexed documents and the sample questions](web-empty-26-dec.png)
 
-![A real answer: source rows with page pills and thumbnails, cited page beside it](web-answer-26-dec.png)
+![A real answer: cited pages first, retrieved-but-uncited pages marked](web-answer-26-dec.png)
 
-![Documents: the upload row and the bundled demo library below it](web-documents-26-dec.png)
+![Documents: upload and remove your own PDF above the bundled demo library](web-documents-26-dec.png)
 
 ![The cited page opened enlarged over the window](web-page-zoom-26-dec.png)
 
-The first visual pass landed with the working window, not after it; the second pass, on 28 Dec,
-took the reference's depth rather than only its structure. On 26 Dec the shell moved from
-PySide6 to React + Vite in a pywebview/WebView2 window; on 27 Dec that build got the loopback
-API and the installer. The reason was iteration cost: CSS made the remaining layout work
-cheaper, while the Python pipeline stayed exactly where it was. The Qt window was deleted, not
-kept as a second path.
+The shell moved from PySide6 to React + Vite in a pywebview/WebView2 window on 26 Dec, got the
+loopback API and the installer on 27 Dec, and on 29 Dec was reskinned as **pixeloPDF**. The
+reason for React was iteration cost: CSS made the remaining layout work cheaper, while the
+Python pipeline stayed exactly where it was. The Qt window was deleted, not kept as a second
+path.
 
-What the second pass changed:
+What the 29 Dec pass changed:
 
-- **Type.** Inter is bundled (`web/public/fonts/`, SIL Open Font License) and served locally,
-  so the app does not wait on a CDN or depend on a system font.
-- **Depth.** The app fills the window: there is no inset rounded shell, because inside a real
-  window that reads as a window drawn inside a window. The columns sit edge to edge with
-  hairline rules, and depth comes from the cards and the detached composer. The reference's
-  outer frame is its browser, not its app.
-- **Greeting.** A display-size line with the key phrase highlighted, not a form label.
-- **Bento.** The empty state is a grid: a cream documents card with tag icons and three white
-  suggestion cards, each with the tag icon (definition, figure, table).
-- **Composer.** Detached from the column, rounded, with its own shadow and an icon send button.
-- **Navigation.** Brand mark, a filled **New chat**, icon-led workspace items, the indexed list
-  with page counts and a plus, and an on-device status card. The nav still explains itself.
+- **Look.** The window is a terminal: JetBrains Mono for text, Space Mono for headings, a
+  near-black ground, one lime accent, 2px panes whose title sits on the border, a `$` prompt and
+  a block cursor. No shadows, glows or corner marks.
+- **Themes.** `black` is the default; `white` is a high-contrast projector theme. `T` or the
+  sidebar chip switches, and the choice is kept in `localStorage`.
+- **Citations.** Cited pages come first (`2/5`), and pages that were retrieved but not cited
+  carry a `retrieved` pill; an answer with no citations says so.
+- **Recent questions.** The empty state lists the last eight questions from `localStorage`, so
+  one can be run again after a restart.
+- **Uploads.** The Documents page can add and remove a user PDF; removal calls
+  `DELETE /api/documents` and leaves the demo library intact.
+- **Name and icon.** The window, installer and exe are `pixeloPDF`; the icon assets are in
+  `assets/` and are not final yet.
 
-| Reference element | 28 Dec window | Next |
+| Reference element | 29 Dec window | Next |
 | --- | --- | --- |
-| Left nav: Home, New Chat, Saved Files, Settings | brand, New chat, Ask, Documents, History, Settings; Documents is a real page, the other two are still short placeholders | week 4 fills History and Settings |
-| Greeting with one question | display greeting with a highlight | — |
+| Left nav: Home, New Chat, Saved Files, Settings | brand, New chat, Ask, Documents, History, Settings; Documents is a real page, History and Settings are still short placeholders | week 4 fills History and Settings |
+| Greeting with one question | "Ask your PDFs" with a block cursor | — |
 | Suggestion cards with one idea each | three real questions from `data/questions.jsonl`, one per tag; clicking sets that PDF's scope and fills the input | — |
-| Bento of a large card and small cards | Indexed documents card plus three suggestion cards; cream is reserved for the document card | — |
-| Recently viewed files card, with page counts | "Indexed documents": count, the first three ids, page counts, three tag icons; index order, not recency | week 4, once the library tracks opens |
-| Every list row carries its state | source rows: marker, document, page pill, green `image` pill once the render lands, 40×52 thumbnail | — |
+| Bento of a large card and small cards | Indexed documents card, three suggestion cards and a recent-questions panel | — |
+| Recently viewed files card, with page counts | "Recent questions" from `localStorage`, plus the indexed list in the nav | conversation history |
+| Every list row carries its state | source rows: marker, document, page pill, `retrieved`/`image` pills, 40×52 thumbnail | — |
 | Tag icons | definition, figure and table icons on the cards | — |
-| Floating composer with scope inside it | detached rounded composer, scope select inside it, icon send | week 6, once typing `@doc` replaces the select |
+| Floating composer with scope inside it | detached composer with the scope select inside it | week 6, once typing `@doc` replaces the select |
 | Answer text with the cited page beside it | done; `[n]` markers and source rows swap the pane, and the page opens enlarged | — |
-| Add a file from the input row | plus in the nav and on the documents card, plus an Add PDF button on Documents; a picked PDF is copied to `index/uploads`, embedded on this machine and listed under **Your PDFs** above the demo library | removal from the window |
+| Add a file from the input row | plus in the nav and on the documents card, plus an Add PDF button on Documents; a picked PDF is copied to `index/uploads`, embedded on this machine and listed under **Your PDFs** above the demo library; uploaded rows have a remove button | upload progress and cancel |
 
-Three things the screenshots hide: long conversations scroll inside the work card, the page
+Three things the screenshots hide: long conversations scroll inside the work column, the page
 pane scrolls a tall page rather than shrinking it, and an upload blocks on embedding (the
 spinner is honest about the wait, but there is no percentage). All three need a HiDPI and a
 large-file check later.
 
 The gap is narrower than it was, but it is still a gap. History and Settings are placeholders,
-there is no conversation history, an uploaded PDF can only be removed from the CLI, the
-composer still uses a select rather than `@doc`, and the native WebView2 window has not been
-captured — the screenshots are the same build in Edge. The installer is built; running it on a
-clean machine is week 5.
+there is no conversation history, the composer still uses a select rather than `@doc`, and the
+native WebView2 window has not been captured — the screenshots are the same build in Edge. The
+installer was last built before the pixeloPDF rename and needs one rebuild before it matches the
+new exe name; running it on a clean machine is week 5.
 
 

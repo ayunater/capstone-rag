@@ -37,8 +37,8 @@ if errorlevel 1 goto :err
 
 echo.
 echo Done.
-echo   App folder: dist\capstone-rag\capstone-rag.exe
-echo   Installer:  dist\capstone-rag-Setup.exe
+echo   App folder: dist\pixeloPDF\pixeloPDF.exe
+echo   Installer:  dist\pixeloPDF-Setup.exe
 pause
 exit /b 0
 :err

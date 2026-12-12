@@ -1,5 +1,5 @@
-// The packaged server injects a token into index.html and refuses POST/DELETE
-// without it. A dev build served by Vite has no meta tag, so the header is
+// The packaged server injects a random token into index.html and requires it
+// on POST/DELETE. A dev build served by Vite has no meta tag, so the header is
 // simply omitted there (the API runs API-only, same as before).
 function apiHeaders(extra = {}) {
   const token = document.querySelector('meta[name="api-token"]')?.content

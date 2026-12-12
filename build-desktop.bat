@@ -1,5 +1,5 @@
 @echo off
-REM Builds dist\capstone-rag\capstone-rag.exe  (run from this folder)
+REM Builds dist\pixeloPDF\pixeloPDF.exe  (run from this folder)
 setlocal
 cd /d "%~dp0"
 
@@ -25,7 +25,7 @@ if errorlevel 1 goto :err
 if errorlevel 1 goto :err
 
 echo.
-echo Done. Your app: dist\capstone-rag\capstone-rag.exe
+echo Done. Your app: dist\pixeloPDF\pixeloPDF.exe
 pause
 exit /b 0
 :err

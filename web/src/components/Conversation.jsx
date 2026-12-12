@@ -78,20 +78,34 @@ function AnswerText({ text, sources, onCite, streaming }) {
 }
 
 function SourceRows({ sources, page, onCite }) {
+  // Cited pages first, then the pages that were retrieved but not used. The
+  // marker stays with its source, so [n] in the text still opens the right row.
+  const ordered = [
+    ...sources.filter((source) => source.cited),
+    ...sources.filter((source) => !source.cited),
+  ]
+  const cited = sources.filter((source) => source.cited).length
+
   return (
-    <div className="sourcesblock">
+    <div className="sourcesblock" data-title="sources">
       <div className="sourceshead">
         <span>Sources</span>
-        <span className="sourcescount">{sources.length}</span>
+        <span className="sourcescount">
+          {cited ? `${cited}/${sources.length}` : sources.length}
+        </span>
       </div>
 
-      {sources.map((source) => {
+      {cited === 0 && (
+        <p className="uncited">The answer did not cite a page; these were retrieved.</p>
+      )}
+
+      {ordered.map((source) => {
         const selected = page && page.doc === source.doc_id && page.page === source.page
         return (
           <button
             key={source.marker}
             type="button"
-            className={`sourcerow${selected ? ' selected' : ''}`}
+            className={`sourcerow${selected ? ' selected' : ''}${source.cited ? ' cited' : ''}`}
             onClick={() => onCite(source)}
             aria-pressed={selected || false}
           >
@@ -99,6 +113,11 @@ function SourceRows({ sources, page, onCite }) {
             <span className="srcdoc">{source.doc_id}</span>
             <span className="pagepill">p{source.page}</span>
             <span className="pillslot">
+              {!source.cited && (
+                <span className="tagpill also" title="Retrieved but not cited">
+                  retrieved
+                </span>
+              )}
               {source.rendered && <span className="tagpill image">image</span>}
             </span>
             <Thumb src={source.thumb} alt={`${source.doc_id} page ${source.page}`} />

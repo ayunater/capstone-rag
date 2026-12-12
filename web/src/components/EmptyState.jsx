@@ -2,10 +2,23 @@ import { Icon } from './Icons'
 
 const TAG_ICON = { definition: 'text', figure: 'image', table: 'table' }
 
+function timeAgo(then) {
+  const seconds = Math.max(0, Math.round((Date.now() - then) / 1000))
+  if (seconds < 60) return 'just now'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} h ago`
+  const days = Math.round(hours / 24)
+  return days === 1 ? 'yesterday' : `${days} days ago`
+}
+
 export default function EmptyState({
   documents,
   suggestions,
   onSuggestion,
+  recent = [],
+  onRecent,
   onAddPdf,
   uploading = false,
   error,
@@ -21,6 +34,12 @@ export default function EmptyState({
           <span className="mark">Ask your PDFs</span>
         </h1>
         <p className="lede">What do you want to find?</p>
+        <p className="statusline">
+          <i aria-hidden="true" />
+          <span>on-device</span>
+          <span>{documents.length} {documents.length === 1 ? 'document' : 'documents'}</span>
+          <span>{pages.toLocaleString()} pages</span>
+        </p>
       </header>
 
       {error && (
@@ -32,7 +51,7 @@ export default function EmptyState({
       )}
 
       <div className="bento">
-        <section className="doccard">
+        <section className="doccard" data-title="indexed documents">
           <div className="dochead">
             <span className="cardicon">
               <Icon name="documents" size={16} />
@@ -82,6 +101,7 @@ export default function EmptyState({
             key={item.tag}
             type="button"
             className="sugg"
+            data-title={item.tag}
             onClick={() => onSuggestion(item)}
             title={`Scope to ${item.doc_id} and fill the question`}
           >
@@ -105,6 +125,35 @@ export default function EmptyState({
             the sheet is present.
           </div>
         )}
+
+        <section className="recent" aria-label="Recent questions" data-title="recent questions">
+          <div className="recenthead">
+            <span className="recenticon">
+              <Icon name="history" size={15} />
+            </span>
+            <h2>Recent questions</h2>
+            <span className="recentcount">{recent.length}</span>
+          </div>
+
+          {recent.length === 0 ? (
+            <p className="recentempty">
+              Questions you ask will show up here, so you can run one again.
+            </p>
+          ) : (
+            <ul className="recentlist">
+              {recent.map((item) => (
+                <li key={`${item.doc}|${item.question}`}>
+                  <button type="button" className="recentrow" onClick={() => onRecent(item)}>
+                    <span className={`recentdot${item.doc ? ' scoped' : ''}`} aria-hidden="true" />
+                    <span className="recentq">{item.question}</span>
+                    <span className="recentpill">{item.doc || 'all documents'}</span>
+                    <span className="recentpill soft">{timeAgo(item.at)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   )

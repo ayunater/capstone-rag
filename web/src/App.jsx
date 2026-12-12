@@ -7,11 +7,32 @@ import Composer from './components/Composer'
 import PagePane from './components/PagePane'
 import Documents from './components/Documents'
 import Placeholder from './components/Placeholder'
+import { applyTheme, loadTheme, nextTheme } from './theme'
 
 const IDLE = { text: 'Ready.', hint: 'on-device · Ollama', tone: 'idle' }
 
 function hintFor(scope) {
   return scope ? `scope · ${scope}` : 'all documents'
+}
+
+const RECENT_KEY = 'capstone-rag.recent'
+const RECENT_MAX = 8
+
+function loadRecent() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+    return Array.isArray(list) ? list.slice(0, RECENT_MAX) : []
+  } catch {
+    return []
+  }
+}
+
+function saveRecent(list) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+  } catch {
+    // storage can be unavailable; the list then lives for this window only
+  }
 }
 
 function newSessionId() {
@@ -40,6 +61,8 @@ export default function App() {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState(null)
   const [removing, setRemoving] = useState('')
+  const [recent, setRecent] = useState(loadRecent)
+  const [theme, setTheme] = useState(loadTheme)
 
   const session = useRef(newSessionId())
   const startedAt = useRef(0)
@@ -103,6 +126,15 @@ export default function App() {
       const id = newSessionId()
       const started = performance.now()
 
+      setRecent((previous) => {
+        const next = [
+          { question: text, doc: scope || '', at: Date.now() },
+          ...previous.filter((item) => !(item.question === text && item.doc === (scope || ''))),
+        ].slice(0, RECENT_MAX)
+        saveRecent(next)
+        return next
+      })
+
       setDraft('')
       setBusy(true)
       setRoute('ask')
@@ -140,6 +172,9 @@ export default function App() {
             if (event.type === 'answer') {
               const seconds = (performance.now() - started) / 1000
               const count = event.sources?.length ?? 0
+              const cited = event.sources?.filter((source) => source.cited).length ?? 0
+              const first =
+                event.sources?.find((source) => source.cited) || event.sources?.[0]
               update((turn) => ({
                 ...turn,
                 text: event.text || turn.text,
@@ -147,13 +182,15 @@ export default function App() {
                 sources: event.sources ?? [],
                 streaming: false,
               }))
-              setPage(
-                count > 0
-                  ? { doc: event.sources[0].doc_id, page: event.sources[0].page }
-                  : null,
-              )
+              setPage(first ? { doc: first.doc_id, page: first.page } : null)
               setStatus({
-                text: `${event.model} · ${seconds.toFixed(1)} s · ${count === 0 ? 'no sources' : `${count} source${count === 1 ? '' : 's'}`}`,
+                text: `${event.model} · ${seconds.toFixed(1)} s · ${
+                  count === 0
+                    ? 'no sources'
+                    : cited > 0
+                      ? `${cited}/${count} cited`
+                      : 'no citations'
+                }`,
                 hint: hintFor(scope),
                 tone: 'ok',
               })
@@ -210,6 +247,31 @@ export default function App() {
   const pickSuggestion = (suggestion) => {
     setScope(suggestion.doc_id)
     setDraft(suggestion.question)
+    setRoute('ask')
+    setFocusToken((token) => token + 1)
+  }
+
+  const cycleTheme = useCallback(() => {
+    const next = nextTheme(theme)
+    applyTheme(next, true)
+    setTheme(next)
+  }, [theme])
+
+  // T switches theme, the same key the desktop app uses; typing in a field is left alone.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return
+      if ((event.key || '').toLowerCase() === 't') cycleTheme()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [cycleTheme])
+
+  const pickRecent = (item) => {
+    setScope(item.doc || '')
+    setDraft(item.question)
     setRoute('ask')
     setFocusToken((token) => token + 1)
   }
@@ -327,6 +389,8 @@ export default function App() {
           onNew={startNew}
           onAddPdf={choosePdf}
           uploading={uploading}
+          theme={theme}
+          onTheme={cycleTheme}
         />
 
         <main className="main">
@@ -337,6 +401,8 @@ export default function App() {
                 documents={documents}
                 suggestions={suggestions}
                 onSuggestion={pickSuggestion}
+                recent={recent}
+                onRecent={pickRecent}
                 onAddPdf={choosePdf}
                 uploading={uploading}
                 error={bootError}

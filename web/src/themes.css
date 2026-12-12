@@ -1,0 +1,23 @@
+/*
+  pixeloPDF has two themes. "black" is the default and lives in styles.css.
+  "white" is made for projectors and slides: high contrast, dark green for text and
+  lines, lime kept for filled buttons. Press T or use the theme chip to switch.
+  A theme only sets colour tokens, so the layout is identical in both.
+*/
+
+:root[data-theme="white"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #0d1017;
+  --card: #f5f6f8;
+  --card-2: #eceef2;
+  --line: #c9ced8;
+  --muted: #4b5362;
+  --muted-2: #5a6373;
+  --accent: #3d6b00;
+  --accent-fill: #bef264;
+  --accent-ink: #12150a;
+  --code: #eef0f4;
+  --code-fg: #2f5a00;
+  --error: #b42318;
+}

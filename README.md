@@ -48,8 +48,8 @@ while `python -m src.server --no-static` answers the API.
 **Windows build.** Two scripts, both of which rebuild the React app first:
 
 ```bat
-build-desktop.bat      REM PyInstaller onedir -> dist\capstone-rag\capstone-rag.exe
-build-installer.bat    REM same build, then Inno Setup 6 -> dist\capstone-rag-Setup.exe
+build-desktop.bat      REM PyInstaller onedir -> dist\pixeloPDF\pixeloPDF.exe
+build-installer.bat    REM same build, then Inno Setup 6 -> dist\pixeloPDF-Setup.exe
 ```
 
 The bundled index is copied to `%LOCALAPPDATA%\capstone-rag\index` on first run, because
@@ -230,7 +230,7 @@ The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, 
 python -m unittest discover -s tests -v
 ```
 
-171 tests, about 11 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+189 tests, about 18 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -260,8 +260,8 @@ python -m unittest discover -s tests -v
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | the React build was served by `src.server` and captured in real Edge at 1260×820: greeting, index card and three sheet questions; "what is a process?" produced five rows in 3.9–4.8 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); source [1]'s page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it full height; `pane-check.mjs` drives all three paths with no console errors; the packaged onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME`; after the upload change the rebuilt installer's exe accepted an uploaded PDF, embedded it, listed it as a user document and rendered its page back (`capstone-rag-Setup.exe`, 124 MB) | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
-| Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads` | large PDFs (indexing time); password-protected files; the same filename with different bytes; removing an upload from the window (still the CLI) |
+| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260×820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (2 cited, 3 marked `retrieved`) in 4.5–5.0 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it full height; `pane-check.mjs` drives all three paths with no console errors; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
+| Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact | large PDFs (indexing time); password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
@@ -559,81 +559,87 @@ cited `liec-digital` p313 and p316 as well — the same phrase appears in the re
 chapter, and the answer mixed the two senses. A cited page being an expected page is not the
 same as the answer being right, which is why answers are still hand-read.
 
-## Desktop window - React (26 Dec)
+## Desktop window - pixeloPDF (26-29 Dec)
 
-`python -m src.desktop` opens the window: a narrow nav, a chat card and a cited-page card on a
-tinted background. The front end is React + Vite in `web/`; Python serves the build on
-`127.0.0.1` and the page calls `src/server.py`, which drives the same `ChatSession` as the
-terminal. One retrieval path, one answer path; the window owns no retrieval logic.
+`python -m src.desktop` opens **pixeloPDF**: a narrow nav, a work column and a cited-page pane.
+The front end is React + Vite in `web/`; Python serves the build on `127.0.0.1` and the page
+calls `src/server.py`, which drives the same `ChatSession` as the terminal. One retrieval path,
+one answer path; the window owns no retrieval logic.
 
-![First screen: greeting, indexed documents and three questions from the sheet](docs/ui/web-empty-26-dec.png)
+![First screen: terminal-style greeting, indexed documents and the sample questions](docs/ui/web-empty-26-dec.png)
 
-![An answer with source rows and the cited page beside it](docs/ui/web-answer-26-dec.png)
+![An answer with cited pages first and retrieved-but-uncited pages marked](docs/ui/web-answer-26-dec.png)
 
-![Documents: upload your own PDF beside the bundled demo library](docs/ui/web-documents-26-dec.png)
+![Documents: upload and remove your own PDF beside the bundled demo library](docs/ui/web-documents-26-dec.png)
 
-**Look.** The first React pass was correct but flat, so the second pass took the visual language
-of `docs/ui/reference-stratify.png`: an Inter typeface (bundled, SIL Open Font License), a
-display greeting with a highlight, a bento of cream and white cards with tag icons, hairline
-column rules and a detached composer with a real shadow. The three zones stayed — nav, work
-column, cited page — because the cited page is the point of the app.
+**Look.** The window is a terminal: JetBrains Mono for text, Space Mono for headings, a near-black
+ground with one lime accent, 2px panes whose title sits on the top border, a `$` prompt, a block
+cursor after a page title, and no shadows or glows. Two themes ship - `black` (default) and a
+high-contrast `white` for projectors; the `T` key or the sidebar chip switches, and the choice is
+kept in `localStorage`. The three zones stayed - nav, work column, cited page - because the cited
+page is the point of the app.
 
-**One correction.** The first cut of that pass also copied the reference screenshot's *browser*
-frame: a rounded shell inset on a blue gradient. Inside an application window that is a window
-drawn inside a window, so it was removed. The app is full-bleed; the depth lives in the cards,
-the column rules and the composer, not in a fake frame.
+**Why React.** The first pass was PySide6; every visual change meant QSS and repaint debugging.
+The shell moved to the same pattern as the other desktop project: a built web front end, a fixed
+loopback port and a pywebview/WebView2 window. CSS is the reason, not a claim that Qt could not
+do it. The Qt package and `src/ui/` were deleted; keeping both would mean two UIs to keep correct.
 
-**Why it changed.** The first pass was PySide6 and it worked, but every visual change meant
-QSS and repaint debugging, and the layout still trailed the reference. The shell moved to the
-same pattern as the other desktop project: a built web front end, a fixed loopback port and a
-pywebview/WebView2 window. CSS is the reason, not a claim that Qt could not do it. The Qt
-package and `src/ui/` were deleted in the same change; keeping both would mean two UIs to keep
-correct.
-
-**First screen.** The greeting, an "Indexed documents" card with page counts, and three
-suggestion cards. Each suggestion is a real question from `data/questions.jsonl`, one per tag
-(definition, figure, table); clicking one scopes that PDF and fills the input without sending.
+**First screen.** "Ask your PDFs", an index card with the document and page totals, one suggestion
+per tag (definition, figure, table), and **Recent questions** from `localStorage`, so a question
+can be run again after a restart. Clicking a suggestion scopes that PDF and fills the input
+without sending.
 
 **Ask and stream.** `POST /api/ask` returns newline-delimited JSON; the browser reads the byte
-stream and paints each piece, then the answer event, then one page event per cited page. There
-is no websocket and no second request. The stream is the one place the protocol bit: the
-handler defaulted to HTTP/1.0, where browsers ignore `Transfer-Encoding: chunked`, so the hex
-chunk length arrived as the first body line (`1e`, which parses as `1` followed by garbage).
-Setting HTTP/1.1 fixed it. Measured live on "what is a process?": 21.2 s cold, 4.0 s on the
-repeat, five source rows.
+stream and paints each piece, then the answer event, then one page event per cited page. There is
+no websocket and no second request. The stream is the one place the protocol bit: the handler
+defaulted to HTTP/1.0, where browsers ignore `Transfer-Encoding: chunked`, so the hex chunk
+length arrived as the first body line (`1e`, which parses as `1` followed by garbage). Setting
+HTTP/1.1 fixed it.
 
-**Cited pages.** Each row carries a marker, the document, a page pill, a 40×52 thumbnail
-rendered at 40 DPI and a green `image` pill once the render lands. Source [1]'s page opens in
-the pane when the answer arrives; clicking a row or a `[n]` marker in the answer swaps to that
-page. The pane is a viewer, not a stamp: clicking the page opens it over the window at full
-height, and Escape or the close button returns. A refusal has no sources and clears the pane.
+**Citations, not just retrieval.** The answer is scanned for `[n]` markers; markers outside the
+source range are dropped from the text, and each source records whether the reply actually cited
+it. The source list puts cited pages first and shows a `2/5` count, with a `retrieved` pill on
+pages that were retrieved but not used. If the reply cites nothing, the block says so instead of
+claiming five sources. A reply only counts as a refusal when it is the refusal sentence or starts
+with it - a real answer that happens to quote the phrase is kept.
+
+**Cited pages.** Each row carries a marker, the document, a page pill, a 40×52 thumbnail rendered
+at 40 DPI and an `image` pill once the render lands. The first cited page opens in the pane when
+the answer arrives; clicking a row or a `[n]` marker in the answer swaps to that page. The pane is
+a viewer, not a stamp: clicking the page opens it over the window at full height, and Escape or
+the close button returns. A refusal has no sources and clears the pane.
 
 The first version had a real bug here: a source object carries `doc_id`, the pane reads `doc`,
 so clicking a row requested `doc=undefined` and the image 404'd. Mapping happens in one place
-now, and `web/scripts/pane-check.mjs` drives every path (row, `[n]`, enlarged view) in Edge.
+now, and `web/scripts/pane-check.mjs` drives every path (row, `[n]`, enlarged view) in Edge. The
+check reads the expected page from the row it clicks, because cited-first sorting changes the
+order between answers.
 
-**Upload and the demo library.** The plus in the nav and on the index card opens a file picker;
-`POST /api/upload` takes the PDF as raw bytes (Python 3.14 dropped `cgi`, so there is no
+**Upload, remove and the demo library.** The plus in the nav and on the index card opens a file
+picker; `POST /api/upload` takes the PDF as raw bytes (Python 3.14 dropped `cgi`, so there is no
 multipart parser), saves it under `index/uploads`, then runs the same `library.add_pdf` the CLI
 uses. Embedding happens on this machine. The Documents page shows **Your PDFs** first and the
 **Demo library** below it: uploads sit beside the eight bundled PDFs and never replace them.
-That also fixes the old library gap — an upload has no original path the renderer can reopen,
-so the server keeps its own copy.
+A remove button on an uploaded row calls `DELETE /api/documents`, drops its chunks and its saved
+copy, and starts a new chat because old turns may cite a page that no longer exists. The bundled
+corpus is refused.
 
 **Scope and reset.** The select in the composer writes `session.doc_id` at ask time, the same
 switch as `--doc`. Clear starts a new session and returns to the greeting. Enter sends.
 
-**Nav.** Documents is a real page now. History and Settings still open a short page saying what
-lands there next; a nav that is drawn but dead would be worse.
+**Nav.** Documents is a real page. History and Settings still open a short page saying what lands
+there next; a nav that is drawn but dead would be worse.
 
 **Check and package.** `web/scripts/shot.mjs` screenshots the running window through Edge for
 the visual check (`SHOT_ROUTE=Documents` reaches another page, `SHOT_ZOOM=1` opens the page
-viewer); the empty, answered, documents and enlarged states are in `docs/ui/`. `build-desktop.bat` produces
-`dist\capstone-rag\`, and `build-installer.bat` adds the Inno Setup installer. The app is
+viewer); the empty, answered, documents and enlarged states are in `docs/ui/`. `build-desktop.bat`
+produces `dist\pixeloPDF\`, and `build-installer.bat` adds the Inno Setup installer. The app is
 onedir, not onefile: unpacking the corpus and runtime on every launch costs seconds. The frozen
 build copies its bundled index to `%LOCALAPPDATA%\capstone-rag\index` once, so imported PDFs
 and the page cache survive an upgrade. That copy does not yet merge a newer bundled corpus, so
-reinstalling over an old index keeps the old vectors until the folder is removed.
+reinstalling over an old index keeps the old vectors until the folder is removed. The installer
+was last built before the pixeloPDF reskin and rename; it needs one rebuild (not run for this
+commit) before the `.exe` name in the installer matches the new spec.
 
 ## Next
 
@@ -648,10 +654,12 @@ PyInstaller and Inno Setup pipeline was carried over from the other desktop proj
 the same session as the terminal, opens on the greeting with three questions from the sheet,
 streams the answer, and turns the cited pages into rows with pills and thumbnails beside the
 page image. On 28 Dec the plus and the Documents page began adding PDFs through the window,
-with the eight demo PDFs kept in their own section. Next is the rest of week 4: History and
-Settings, removing an upload without the CLI, and the Settings Test button. Week 5 finishes
-packaging (clean-machine install, installer size, hardware fallback, storage); week 6 hooks in
-ColSmol and settles the composer (`docs/ui-reference.md`).
+with the eight demo PDFs kept in their own section. On 29 Dec the window was reskinned as
+**pixeloPDF**: a terminal-style black/white UI, cited-first sources, recent questions, a remove
+button, and the loopback API hardened with a Host check and a token. Next is the rest of week 4:
+History and Settings, and the Settings Test button. Week 5 finishes packaging (clean-machine
+install, installer size, hardware fallback, storage); week 6 hooks in ColSmol and settles the
+composer (`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
 PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the

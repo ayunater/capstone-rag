@@ -1,7 +1,7 @@
-; Inno Setup 6 script for capstone-rag.
-; build-installer.bat builds dist\capstone-rag\ with PyInstaller first, then compiles this file.
-#define AppName "capstone-rag"
-#define AppExe  "capstone-rag.exe"
+; Inno Setup 6 script for pixeloPDF.
+; build-installer.bat builds dist\pixeloPDF\ with PyInstaller first, then compiles this file.
+#define AppName "pixeloPDF"
+#define AppExe  "pixeloPDF.exe"
 #define AppVersion "0.1"
 
 [Setup]
@@ -13,7 +13,7 @@ DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=dist
-OutputBaseFilename=capstone-rag-Setup
+OutputBaseFilename=pixeloPDF-Setup
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
 SolidCompression=yes
@@ -26,7 +26,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Files]
-Source: "dist\capstone-rag\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\pixeloPDF\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

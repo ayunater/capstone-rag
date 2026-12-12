@@ -1,4 +1,5 @@
 import { Icon } from './Icons'
+import Logo from './Logo'
 
 const ITEMS = [
   { key: 'ask', label: 'Ask' },
@@ -16,6 +17,8 @@ export default function Nav({
   onNew,
   onAddPdf,
   uploading,
+  theme,
+  onTheme,
 }) {
   // Keep the scoped document visible: otherwise a scope set from a suggestion
   // can point at a PDF that the four-row list does not show.
@@ -30,11 +33,11 @@ export default function Nav({
     <nav className="nav" aria-label="Sections">
       <div className="brand">
         <span className="logomark" aria-hidden="true">
-          <Icon name="documents" size={16} />
+          <Logo size={32} />
         </span>
         <span className="brandtext">
-          <strong>capstone</strong>
-          <span>PDF assistant</span>
+          <strong>pixeloPDF</strong>
+          <span>local PDF assistant</span>
         </span>
       </div>
 
@@ -91,10 +94,23 @@ export default function Nav({
         {documents.length === 0 && <span className="navmore">Nothing indexed yet</span>}
       </div>
 
-      <div className="navcard">
+      <button
+        type="button"
+        className="themechip"
+        onClick={onTheme}
+        title="Switch theme (press T)"
+        aria-label={`Theme: ${theme}. Switch theme`}
+      >
+        <span>
+          theme <b>{theme}</b>
+        </span>
+        <kbd>T</kbd>
+      </button>
+
+      <div className="navcard" data-title="status">
         <div className="navcardhead">
           <span className="dot" />
-          <span>On-device</span>
+          <span>on-device</span>
           <span className="navcardtag">Ollama</span>
         </div>
         <strong>

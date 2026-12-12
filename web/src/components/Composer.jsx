@@ -28,10 +28,10 @@ export default function Composer({
 
   return (
     <div className="composerwrap">
-      <div className="composer">
+      <div className="scoperow">
         <div className="scopewrap">
           <span className="scopeicon" aria-hidden="true">
-            <Icon name="documents" size={14} />
+            <Icon name="documents" size={13} />
           </span>
           <select
             className="scope"
@@ -39,6 +39,7 @@ export default function Composer({
             onChange={(event) => onScope(event.target.value)}
             disabled={busy}
             title="Limit the question to one PDF"
+            aria-label="Document scope"
           >
             <option value="">All documents</option>
             {documents.map((doc) => (
@@ -48,6 +49,12 @@ export default function Composer({
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="composer" data-title="ask">
+        <span className="composerlead" aria-hidden="true">
+          $
+        </span>
 
         <input
           ref={input}
