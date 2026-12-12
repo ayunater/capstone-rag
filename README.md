@@ -566,11 +566,11 @@ The front end is React + Vite in `web/`; Python serves the build on `127.0.0.1` 
 calls `src/server.py`, which drives the same `ChatSession` as the terminal. One retrieval path,
 one answer path; the window owns no retrieval logic.
 
-![First screen: terminal-style greeting, indexed documents and the sample questions](docs/ui/web-empty-26-dec.png)
+![First screen: terminal-style greeting, indexed documents and the sample questions](docs/ui/web-empty-29-dec.png)
 
-![An answer with cited pages first and retrieved-but-uncited pages marked](docs/ui/web-answer-26-dec.png)
+![An answer with cited pages first and retrieved-but-uncited pages marked](docs/ui/web-answer-29-dec.png)
 
-![Documents: upload and remove your own PDF beside the bundled demo library](docs/ui/web-documents-26-dec.png)
+![Documents: upload and remove your own PDF beside the bundled demo library](docs/ui/web-documents-29-dec.png)
 
 **Look.** The window is a terminal: JetBrains Mono for text, Space Mono for headings, a near-black
 ground with one lime accent, 2px panes whose title sits on the top border, a `$` prompt, a block

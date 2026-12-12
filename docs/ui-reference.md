@@ -6,6 +6,10 @@ Screenshot of the Stratify web app (<https://stratify.com>), kept as a layout re
 December–January UI work. Reference only: no assets, fonts, icons or copy are reused, and the
 finished app should not look like a copy of this.
 
+The notes below belong to the 26–28 Dec pass, which borrowed Stratify's structure and depth. The
+29 Dec pixeloPDF reskin replaced the cream/Inter look with a terminal theme; it keeps the three
+zones and the rule that every source row carries its own state.
+
 ## What is worth taking
 
 - **Three zones.** Narrow left nav, one wide work column, nothing else. No dashboard tiles and
@@ -51,13 +55,13 @@ markers and the enlarged view.
 
 ## Where the window is now (29 Dec)
 
-![First screen: terminal-style greeting, indexed documents and the sample questions](web-empty-26-dec.png)
+![First screen: terminal-style greeting, indexed documents and the sample questions](web-empty-29-dec.png)
 
-![A real answer: cited pages first, retrieved-but-uncited pages marked](web-answer-26-dec.png)
+![A real answer: cited pages first, retrieved-but-uncited pages marked](web-answer-29-dec.png)
 
-![Documents: upload and remove your own PDF above the bundled demo library](web-documents-26-dec.png)
+![Documents: upload and remove your own PDF above the bundled demo library](web-documents-29-dec.png)
 
-![The cited page opened enlarged over the window](web-page-zoom-26-dec.png)
+![The cited page opened enlarged over the window](web-page-zoom-29-dec.png)
 
 The shell moved from PySide6 to React + Vite in a pywebview/WebView2 window on 26 Dec, got the
 loopback API and the installer on 27 Dec, and on 29 Dec was reskinned as **pixeloPDF**. The
