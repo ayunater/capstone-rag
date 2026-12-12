@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 # PyInstaller spec for the desktop app. `pyinstaller capstone-rag.spec` (or
-# build-installer.bat) produces dist\capstone-rag\capstone-rag.exe plus its
+# build-installer.bat) produces dist\pixeloPDF\pixeloPDF.exe plus its
 # dependencies. onedir, not onefile: unpacking the corpus and the Python runtime
 # on every launch costs seconds, and the installer can carry a folder as easily
 # as a single file.
