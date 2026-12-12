@@ -72,6 +72,7 @@ class PageHit:
     page: int
     text: str  # every chunk on the page, in reading order
     score: float  # that chunk's cosine similarity
+    anchor: str = ""  # the best-ranked chunk's text, for centring a long page
 
 
 class SearchIndex:
@@ -179,6 +180,7 @@ class SearchIndex:
             page=hit.page,
             text="\n".join(record["text"] for record in records) or hit.text,
             score=hit.score,
+            anchor=hit.text,
         )
 
     def lexical_index(self) -> lexical.LexicalIndex:

@@ -333,6 +333,7 @@ class Api:
                         "marker": source.marker,
                         "doc_id": source.doc_id,
                         "page": int(source.page),
+                        "cited": source.cited,
                         "thumb": thumb_url(source.doc_id, int(source.page)),
                     }
                     for source in answer.sources

@@ -8,8 +8,15 @@ from unittest import mock
 import numpy as np
 
 from src import ollama
-from src.answer import NOT_FOUND, ask, build_messages, format_history, strip_citations
-from src.search import SearchHit, SearchIndex
+from src.answer import (
+    NOT_FOUND,
+    ask,
+    build_messages,
+    format_history,
+    page_window,
+    strip_citations,
+)
+from src.search import PageHit, SearchHit, SearchIndex
 
 
 HITS = [
@@ -225,6 +232,70 @@ class AnswerTest(unittest.TestCase):
         with mock.patch("src.answer.ollama.chat_stream", return_value=iter([])):
             with self.assertRaises(ollama.OllamaError):
                 ask("q", hits=HITS, on_text=lambda piece: None)
+
+    # -- citation and refusal correctness --------------------------------
+
+    def test_a_real_answer_that_mentions_the_phrase_is_not_a_refusal(self) -> None:
+        with mock.patch(
+            "src.answer.ollama.chat",
+            return_value="The manual quotes the phrase 'not in the documents' [1].",
+        ):
+            answer = ask("q", hits=HITS)
+
+        self.assertFalse(answer.refused)
+        self.assertIn("not in the documents", answer.text)
+
+    def test_out_of_range_markers_are_dropped_from_the_text(self) -> None:
+        with mock.patch(
+            "src.answer.ollama.chat", return_value="A [1], B [7], C [9]."
+        ):
+            answer = ask("q", hits=HITS)  # only two sources
+
+        self.assertEqual(answer.text, "A [1], B, C.")
+        self.assertEqual([source.cited for source in answer.sources], [True, False])
+
+    def test_an_uncited_answer_keeps_its_sources_but_marks_them(self) -> None:
+        with mock.patch("src.answer.ollama.chat", return_value="No marker at all."):
+            answer = ask("q", hits=HITS)
+
+        self.assertEqual(answer.cited_sources, [])
+        self.assertEqual([source.cited for source in answer.sources], [False, False])
+
+    def test_page_window_centres_on_the_matching_chunk(self) -> None:
+        text = "A" * 5000 + "MATCH" + "B" * 2000
+        window = page_window(text, "MATCH", 1000)
+
+        self.assertIn("MATCH", window)
+        self.assertTrue(window.startswith("…\n"))
+        self.assertTrue(window.endswith("\n…"))
+
+    def test_a_long_prompt_page_keeps_the_matching_chunk(self) -> None:
+        hit = PageHit(
+            chunk_id="doc:1:1",
+            doc_id="doc",
+            page=1,
+            text="A" * 5000 + "MATCH" + "B" * 1000,
+            score=0.5,
+            anchor="MATCH",
+        )
+        messages = build_messages("q", [hit])
+
+        self.assertIn("MATCH", messages[1]["content"])
+        self.assertLess(messages[1]["content"].count("A"), 5000)
+
+    def test_a_short_page_is_not_widened(self) -> None:
+        hit = PageHit(
+            chunk_id="doc:1:1",
+            doc_id="doc",
+            page=1,
+            text="short page",
+            score=0.5,
+            anchor="short",
+        )
+        messages = build_messages("q", [hit])
+
+        self.assertIn("short page", messages[1]["content"])
+        self.assertNotIn("…", messages[1]["content"])
 
 
 if __name__ == "__main__":

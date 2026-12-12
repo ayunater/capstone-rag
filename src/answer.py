@@ -64,6 +64,7 @@ DETAILED_PROFILE = {"sources": 6, "source_chars": 6000, "num_ctx": 16384}
 # a transcript. Older turns are dropped first when the budget runs out.
 HISTORY_CHARS = 1200
 _CITATION = re.compile(r"\[\d+\]")
+_CITATION_MARKER = re.compile(r"\[(\d+)\]")
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,7 @@ class Source:
     doc_id: str
     page: int
     score: float
+    cited: bool = False  # the reply actually used this marker
 
 
 @dataclass(frozen=True)
@@ -86,13 +88,84 @@ class Answer:
     def refused(self) -> bool:
         return self.text == NOT_FOUND
 
+    @property
+    def cited_sources(self) -> list[Source]:
+        return [source for source in self.sources if source.cited]
+
+
+def is_refusal(text: str) -> bool:
+    """Is this reply the refusal, rather than an answer mentioning the phrase?
+
+    The model sometimes adds a sentence after the refusal ("Not in the
+    documents. The sources do not mention it.") and that still counts. A real
+    answer that happens to contain the words must not be replaced.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return False
+    bare = NOT_FOUND.lower().rstrip(".")
+    lowered = stripped.lower()
+    if lowered.rstrip(" .!?").strip() == bare:
+        return True
+    return lowered.startswith(bare)
+
+
+def validate_citations(text: str, source_count: int) -> tuple[str, list[int]]:
+    """Drop ``[n]`` markers that point at no source; return the ones used.
+
+    An out-of-range marker would otherwise render as a button that opens
+    nothing, and counting every retrieved page as a source would claim the
+    answer used pages it never cited.
+    """
+    used: list[int] = []
+
+    def keep(match: re.Match[str]) -> str:
+        marker = int(match.group(1))
+        if not 1 <= marker <= source_count:
+            return ""
+        if marker not in used:
+            used.append(marker)
+        return match.group(0)
+
+    cleaned = _CITATION_MARKER.sub(keep, text)
+    # A removed marker can leave "word ." or an empty pair of parentheses.
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"\(\s*\)", "", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned.strip(), used
+
+
+def page_window(text: str, anchor: str, max_chars: int) -> str:
+    """Keep the stretch of a long page around the chunk that matched.
+
+    Cutting from the top assumed the answer was near the start of the page; on
+    a long page the matching chunk can sit past the cut. Centre the window on
+    that chunk instead and mark the cut with an ellipsis so the model knows the
+    page continues.
+    """
+    if len(text) <= max_chars:
+        return text
+    start = text.find(anchor) if anchor else -1
+    if start < 0:
+        return text[:max_chars]
+
+    pad = max(0, (max_chars - len(anchor)) // 2)
+    left = max(0, start - pad)
+    right = min(len(text), left + max_chars)
+    left = max(0, right - max_chars)
+    window = text[left:right]
+    if left > 0:
+        window = "…\n" + window
+    if right < len(text):
+        window = window + "\n…"
+    return window
+
 
 def format_sources(hits: list[SearchHit], *, max_chars: int = PAGE_CHARS) -> str:
     blocks = []
     for marker, hit in enumerate(hits, start=1):
-        blocks.append(
-            f"[{marker}] {hit.doc_id}, page {hit.page}\n{hit.text[:max_chars]}"
-        )
+        text = page_window(hit.text, getattr(hit, "anchor", ""), max_chars)
+        blocks.append(f"[{marker}] {hit.doc_id}, page {hit.page}\n{text}")
     return "\n\n".join(blocks)
 
 
@@ -230,8 +303,11 @@ def ask(
         timeout=config["request_timeout"],
         options={"temperature": 0.1, "num_ctx": profile["num_ctx"]},
     )
-    if "not in the documents" in text.lower():
+    cited: list[int] = []
+    if is_refusal(text):
         text = NOT_FOUND
+    else:
+        text, cited = validate_citations(text, len(hits))
 
     sources = [
         Source(
@@ -240,6 +316,7 @@ def ask(
             doc_id=hit.doc_id,
             page=hit.page,
             score=hit.score,
+            cited=marker in cited,
         )
         for marker, hit in enumerate(hits, start=1)
     ]
