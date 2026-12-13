@@ -1,4 +1,4 @@
-﻿# Progress report: what exists, why, and how to explain it
+# Progress report: what exists, why, and how to explain it
 
 Capstone: a desktop multimodal RAG assistant for technical PDFs. Ask a question, get an
 answer grounded in your own documents, with the document and page cited, and the cited
@@ -12,7 +12,7 @@ Everything below is implemented, run on real files, and committed.
 ## 1. The pipeline, and how far it is built
 
 ```
-PDF â”€â”€â–º pages â”€â”€â–º chunks â”€â”€â–º vectors â”€â”€â–º search â”€â”€â–º answer
+PDF ──► pages ──► chunks ──► vectors ──► search ──► answer
         done      done       done        done       done
 ```
 
@@ -38,30 +38,30 @@ ColSmol land in the weeks that follow.
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/loader.py` | 217 | PDF â†’ `Document` with `Page` objects, each carrying its 1-based page number; folds ligatures and rejoins hyphenated line breaks |
-| `src/chunker.py` | 294 | `Page` text â†’ `Chunk` records, page number preserved |
+| `src/loader.py` | 217 | PDF → `Document` with `Page` objects, each carrying its 1-based page number; folds ligatures and rejoins hyphenated line breaks |
+| `src/chunker.py` | 294 | `Page` text → `Chunk` records, page number preserved |
 | `src/corpus.py` | 105 | reads the corpus manifest, warns on pages with no text, builds all chunk files |
 | `src/paths.py` | 157 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/logs.py` | 103 | one rotating log file and hooks for uncaught exceptions; the folder opens from Settings |
-| `src/embed.py` | 398 | chunks â†’ 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
+| `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
 | `src/ollama.py` | 188 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked; lists installed models for the Settings test |
-| `src/search.py` | 442 | question â†’ cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
+| `src/search.py` | 442 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
 | `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
-| `src/answer.py` | 409 | retrieved pages â†’ numbered prompt â†’ answer with cited pages; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
+| `src/answer.py` | 409 | retrieved pages → numbered prompt → answer with cited pages; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
 | `src/chat.py` | 189 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
-| `src/pageimage.py` | 286 | cited page â†’ cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 869 | the window's seam: health with an app marker and version, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
+| `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
+| `src/server.py` | 894 | the window's seam: health with an app marker and version, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
 | `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
-| `web/` | 3,997 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, Documents page split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), placeholder History, first-run Ollama banner; black and white terminal themes |
+| `web/` | 4,222 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, Documents page split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), placeholder History, first-run Ollama banner; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
 | `tests/` | 14 test files | 199 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API, including upload, removal, the first-run setup probe, settings validation and log setup |
-| `data/sources.json` | â€” | the manifest: 8 documents, licences, page ranges |
-| `docs/pdf-list.md` | â€” | bibliography: title, source, licence, page count |
+| `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
+| `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
-| `docs/eval/phase1-text.md` | â€” | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
+| `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
 | `scripts/setup-vision.bat` | 60 | one-time January install: CPU torch, Sentence Transformers, ColSmol-500M/256M prefetch, smoke test |
 | `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
 
@@ -107,8 +107,8 @@ settings file saved next to the `.exe` silently never persists. `src/paths.py` r
 `%LOCALAPPDATA%\capstone-rag\` (or the macOS/Linux equivalent), and `src/settings.py` is the
 only module that touches the file: defaults, environment overrides (including an optional
 git-ignored `.env`), atomic saves, and a corrupt file renamed to `.bad` instead of crashing.
-The index is the opposite case â€” it has
-to travel to the demo laptop â€” so it stays inside the project folder.
+The index is the opposite case — it has
+to travel to the demo laptop — so it stays inside the project folder.
 
 **g. Vector files carry their own provenance.**
 `index/vectors/<sha>.npz` stores the chunk ids, model name, chunk-file hash and build time
@@ -159,13 +159,13 @@ embedded both sides without the prefixes they expect. `query_prefix()` and
 not inherit a prefix the new model never saw. Because the prefix changes the vectors but not
 the chunk bytes, the `.npz` now stores `doc_prefix`, a cache hit requires it to match, and
 `load_index()` refuses an index whose prefix belongs to a different model. Without that, the
-old vectors would have been reported as cached and then searched with prefixed questions â€”
+old vectors would have been reported as cached and then searched with prefixed questions —
 a silent mismatch that looks like "the fixes changed nothing".
 
 **m. Extraction noise is normalised before chunking: ligatures and hyphenated line breaks.**
-PDFs store `ï¬`, `ï¬‚`, `ï¬€` as single characters; 3,278 of 5,997 chunks contained at least one,
-and a typed `fi` embeds differently. Only the ligature block is folded â€” NFKC would also
-rewrite `mmÂ²` and similar technical notation. Separately, the old hyphen join required the
+PDFs store `ﬁ`, `ﬂ`, `ﬀ` as single characters; 3,278 of 5,997 chunks contained at least one,
+and a typed `fi` embeds differently. Only the ligature block is folded — NFKC would also
+rewrite `mm²` and similar technical notation. Separately, the old hyphen join required the
 next line to start immediately, so an indented `mem-\n     ory` stayed split in 255 chunks;
 allowing leading spaces and tabs fixed it while leaving `well-known` and list items such as
 `- two` alone. Measured after the rebuild: ligature chunks 0, indented hyphen breaks 0.
@@ -212,16 +212,16 @@ at rank 30. Pages are now ranked by both cosine (best chunk) and BM25 over the p
 fused by reciprocal rank (`1/(60+rank_cos) + 1.5/(60+rank_bm25)`). RRF rather than a
 weighted score sum, because cosine spans 0.03 on a query and BM25 tens; 1.5 was chosen from a
 measured table, not taste. On top of that, if the question repeats a content word, a page
-without it is not a candidate â€” an implicit AND that removes the circuit page instead of
+without it is not a candidate — an implicit AND that removes the circuit page instead of
 merely sinking it. The gate only fires on a repeat, never on an instruction word, and is
-ignored if it would leave nothing. Measured: original question p6 30 â†’ 3, p349 gone; normal
+ignored if it would leave nothing. Measured: original question p6 30 → 3, p349 gone; normal
 questions unchanged. `--no-hybrid` reproduces the old cosine ranking for comparison. A
 coverage ratio was implemented, measured worse (it cost p6 five places), and removed; both
 rejections are recorded in `docs/hybrid-ranking.md`.
 
 **s. Page images are rendered, not collected from embedded images.**
 `Page.image_count` counts raster images only. The process state-transition figure on
-`ostep-cpu-intro` p6 is vector art â€” 17 drawing paths, 0 embedded images â€” and two of the three
+`ostep-cpu-intro` p6 is vector art — 17 drawing paths, 0 embedded images — and two of the three
 figure questions are like that. So the page stage renders each page with PyMuPDF at a fixed
 DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
@@ -265,11 +265,11 @@ copying its structure would add folders without adding function.
 
 ## 5. Things testing caught (use these in the report)
 
-1. **A table was silently split across three chunks.** First version used a 1.5Ã— hard cap;
+1. **A table was silently split across three chunks.** First version used a 1.5× hard cap;
    page 201 was 2,828 characters, so even the table branch split it. Raised the table cap to
-   4Ã— and verified the page now yields exactly one chunk.
+   4× and verified the page now yields exactly one chunk.
 2. **The CLI crashed on table pages.** Piping output on Windows defaults to cp1252, and
-   `â”‚` is not in cp1252, so printing a table raised `UnicodeEncodeError`. Fixed by
+   `│` is not in cp1252, so printing a table raised `UnicodeEncodeError`. Fixed by
    reconfiguring stdout to UTF-8 with `errors="replace"`.
 3. **A scanned chapter returned text without failing.** Three of four pages had no text
    layer. The loader now reports `has_text_layer` and lists empty pages, instead of
@@ -287,7 +287,7 @@ copying its structure would add folders without adding function.
    burst.
 7. **The batch-split test asserted the wrong contract.** It expected every request after the
    rejected full batch to contain one text, but the implementation halves recursively
-   (4 â†’ 2 + 2, then 1 + 1 each). The code was doing the cheaper thing; the assertion was
+   (4 → 2 + 2, then 1 + 1 each). The code was doing the cheaper thing; the assertion was
    wrong. It now pins the real contract: try the full batch, then never send more than half
    the rejected size.
 8. **Setting the answer model broke a settings test.** The test pinned `answer_model` to the
@@ -298,14 +298,14 @@ copying its structure would add folders without adding function.
    all of the steps listed" refused twice. Page 33 of the networking textbook names all
    seven layers, and page 33 was retrieved, but the chunk that entered the top five was
    about the Internet architecture; the chunk holding the list ranked 441 of 5,988. Tracing
-   each stage â€” is it in the corpus, was the page retrieved, what exactly was in the prompt
-   â€” put the fault in the context builder, not the model or the question. Answering from the
+   each stage — is it in the corpus, was the page retrieved, what exactly was in the prompt
+   — put the fault in the context builder, not the model or the question. Answering from the
    whole page fixed it, and the same change fixed "list all the steps a process goes
    through". This is the strongest evaluation finding so far because it was found by asking
    naturally, reproduced, traced, fixed, and re-asked.
 10. **Clean text did not fix a badly worded question, and that is the finding.** After the
-    prefix, ligature and hyphen fixes (76 tests at that point), the exact failing question â€” "expain me the
-    complete process state and demonstrate it using a accii diagram" â€” still retrieves TCP
+    prefix, ligature and hyphen fixes (76 tests at that point), the exact failing question — "expain me the
+    complete process state and demonstrate it using a accii diagram" — still retrieves TCP
     connection states first. OSTEP pp. 5 and 6 sit at ranks 29 and 41 of 5,988, outside the
     page-expansion window. Removing the typos and the "ascii diagram" instruction
     ("explain the complete process state") puts p5 at rank 1 and p6 at rank 5, and the answer
@@ -317,11 +317,11 @@ copying its structure would add folders without adding function.
     rebuild, so the fixes did not regress the normal case.
 11. **One word reorders the whole index, and the citation list is what proves it.** Re-asking
     on 11 Dec with a longer phrasing ("list all the steps the process goes through in it
-    execution â€¦ draw an ascii diagram") retrieved OSTEP p10, p5, p9 in the top five and gave
+    execution … draw an ascii diagram") retrieved OSTEP p10, p5, p9 in the top five and gave
     a usable answer with a state diagram, but source [4] was `liec-digital` p349, a
     sequential-circuit page. p349 contains "process" zero times, "state" 20 times and
-    "diagram" 5 times; without the word "diagram" it ranks 18, with it, **1**. p6 â€” the page
-    that holds Figure 4.2 and the definition of the blocked state â€” sits at rank 30, so the
+    "diagram" 5 times; without the word "diagram" it ranks 18, with it, **1**. p6 — the page
+    that holds Figure 4.2 and the definition of the blocked state — sits at rank 30, so the
     model wrote that the document "does not provide a detailed definition", which is false.
     The answer still looked right, and only the page list exposed the wrong source. That is
     the case for a lexical component in ranking and for the January page-image retriever:
@@ -330,14 +330,14 @@ copying its structure would add folders without adding function.
     still on record.** Page-level BM25 fused with cosine by rank, plus the repeated-term
     gate, moves p6 from 30 to 3 on the exact question and removes p349 from the result
     entirely; the answer now cites p6 for the blocked definition and the transition diagram.
-    Two candidate designs were measured and rejected: BM25 Ã— query coverage (coverage
+    Two candidate designs were measured and rejected: BM25 × query coverage (coverage
     rewarded generic words and cost p6 five places) and chunk-level fusion (it inflated
     pages with several near-top chunks). The remaining miss is honest: the cleaned question
     *without* the word "diagram" leaves p6 at rank 9, outside `k=5`, because several
-    legitimate process-API pages outscore it lexically. A Â±1 page-neighbour window was
+    legitimate process-API pages outscore it lexically. A ±1 page-neighbour window was
     considered and rejected: citations must name exactly the page retrieval ranked, so the
     miss stays visible instead of being padded away. Measured cost:
-    28â€“264 ms per query including a one-off 0.3 s tokenised index build.
+    28–264 ms per query including a one-off 0.3 s tokenised index build.
 13. **The question sheet caught its own ground truth.** The first pass expected the OSI
     question only on p32, because that page is Figure 1.13 and a phrase search found no
     "presentation layer" text. The model then cited p33 and named the layers from prose;
@@ -360,7 +360,7 @@ copying its structure would add folders without adding function.
     model can prefer the domain; neither is built.
 15. **Doubling the sheet moved Hit@1 by nothing.** The 15-question baseline and the
     29-question run both land on 46% at rank 1; MRR slipped from 0.71 to 0.69 and Hit@5 stayed
-    at 100%. The additions are not padding â€” four come from `liec-digital`, which had no
+    at 100%. The additions are not padding — four come from `liec-digital`, which had no
     questions before, and the worst new case (latch vs flip-flop, rank 4) is a genuine
     multi-page comparison. The stable number is the useful part: the first tranche was not an
     easy sample, and the second did not flatter it.
@@ -378,22 +378,22 @@ whether a cited page was expected and whether absent-topic questions were refuse
 
 | Tag | n | Hit@1 | Hit@5 | MRR | Cited | Refused |
 | --- | --- | --- | --- | --- | --- | --- |
-| definition | 7 | 3/7 | 7/7 | 0.67 | 7/7 | â€” |
-| compare | 4 | 1/4 | 4/4 | 0.56 | 4/4 | â€” |
-| mechanism | 4 | 3/4 | 4/4 | 0.83 | 4/4 | â€” |
-| figure | 3 | 0/3 | 3/3 | 0.50 | 3/3 | â€” |
-| procedure | 3 | 3/3 | 3/3 | 1.00 | 3/3 | â€” |
-| table | 3 | 1/3 | 3/3 | 0.61 | 3/3 | â€” |
-| refusal | 0 | â€” | â€” | â€” | â€” | 5/5 |
+| definition | 7 | 3/7 | 7/7 | 0.67 | 7/7 | — |
+| compare | 4 | 1/4 | 4/4 | 0.56 | 4/4 | — |
+| mechanism | 4 | 3/4 | 4/4 | 0.83 | 4/4 | — |
+| figure | 3 | 0/3 | 3/3 | 0.50 | 3/3 | — |
+| procedure | 3 | 3/3 | 3/3 | 1.00 | 3/3 | — |
+| table | 3 | 1/3 | 3/3 | 0.61 | 3/3 | — |
+| refusal | 0 | — | — | — | — | 5/5 |
 | **overall** | **24** | **11/24 (46%)** | **24/24 (100%)** | **0.69** | **24/24** | **5/5** |
 
 The honest headline is Hit@1 46%, not Hit@5 100%: every expected page was somewhere in
 the prompt, but another page was ranked first in 13 of 24 cases. The figure tag is the clearest
-pattern â€” 0/3 at rank 1, rank 2 every time: "states" pulls TCP connection states, and the OSI
+pattern — 0/3 at rank 1, rank 2 every time: "states" pulls TCP connection states, and the OSI
 question's canonical picture is p32 while the layer names run through p33. Both answers still
 cited an expected page, so the model saw the material even when the ranking was not ideal. For
 q08 the answer reconstructs six layer names from text and says the physical layer is not named;
-the complete stack is only in the figure, which is the page-image case. Retrieval takes 40â€“540 ms;
+the complete stack is only in the figure, which is the page-image case. Retrieval takes 40–540 ms;
 a streamed answer takes about 13 s on CPU. This is the before column for the 19 Dec milestone.
 A second tagger is still open, so it is a baseline, not a final score.
 
@@ -401,7 +401,7 @@ A second tagger is still open, so it is a baseline, not a final score.
 
 | Document | Pages | Indexed | Licence |
 | --- | --- | --- | --- |
-| OSTEP ch. 4, 5, 18, 26 | 59 | 59 | free PDF, Â© Arpaci-Dusseau |
+| OSTEP ch. 4, 5, 18, 26 | 59 | 59 | free PDF, © Arpaci-Dusseau |
 | Lessons In Electric Circuits I, IV | 1,073 | 1,073 | CC BY |
 | Computer Networks: A Systems Approach v6.1 | 489 | 489 | CC BY 4.0 |
 | RP2040 Datasheet | 615 | 91 | CC BY-ND 4.0 |
@@ -420,7 +420,7 @@ the repo still records exactly what the index was built from.
 | 10 Dec | chat with follow-up retrieval, per-PDF scope, user PDF import, streamed answers, profile shortcuts | done |
 | 11 Dec | diagram miss reproduced and measured: p349 vs p6, a wording change reorders the index | done, diagnosis recorded |
 | 12 Dec | 15-question sheet with evidence notes, Phase 1 scorer, baseline 13/13 top 5, 6/13 at rank 1 | done, 2 refusals |
-| 14 Dec | buffer: four Week-1 defects re-tested; hybrid ranking built, p6 30 â†’ 3 | done, worst Phase 1 miss fixed |
+| 14 Dec | buffer: four Week-1 defects re-tested; hybrid ranking built, p6 30 → 3 | done, worst Phase 1 miss fixed |
 | 15 Dec | sheet expanded to 29 questions; baseline re-recorded, 24/24 top 5, 11/24 at rank 1 | done, ahead of the 19 Dec milestone |
 | 17 Dec | ground-truth sheet: 40 page rows with image count and text length per page | done |
 | 18 Dec | vector-figure finding; render decision recorded | done |
@@ -428,8 +428,8 @@ the repo still records exactly what the index was built from.
 | 26 Dec | desktop window started with its first visual pass: nav, greeting and three sheet questions, streamed chat, source rows with pills and thumbnails, cited page beside the answer | done, 21.2 s and five sources on a live question |
 | 27 Dec | shell moved from PySide6 to React + Vite served by a loopback API and shown in pywebview; clickable `[n]`, thumbnails at 40 DPI, PyInstaller onedir build and Inno Setup installer | done, 4.0 s cached repeat; packaged exe served and seeded its index; installer compiled |
 | 28 Dec | second visual pass against the Stratify reference (full-bleed layout, Inter, bento cards, detached composer); fixed the cited-page viewer passing `doc_id` where the pane read `doc`; added `POST /api/upload` and the plus/Documents flow that keeps the demo library beside user PDFs | done, upload embedded and asked in the window; `pane-check.mjs` drives row, `[n]` and enlarged view with no console errors; 171 tests; rebuilt installer's exe uploaded, listed and rendered a PDF in a clean home |
-| 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload â†’ list â†’ remove exercised through the served page; installer not rebuilt after the rename |
-| 30 Dec | **Settings:** replaced the placeholder with a real page â€” answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **First run:** `GET /api/setup` asks Ollama on launch; when the daemon is down or a model is missing, a banner says so, prints the exact `ollama pull` line and offers Check again, instead of letting the first question fail with an error string. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 199 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer, zoom and first-run screenshots captured with no console errors; the banner was verified by pointing the base URL at a closed port, then the default was restored |
+| 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload → list → remove exercised through the served page; installer not rebuilt after the rename |
+| 30 Dec | **Settings:** replaced the placeholder with a real page — answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **First run:** `GET /api/setup` asks Ollama on launch; when the daemon is down or a model is missing, a banner says so, prints the exact `ollama pull` line and offers Check again, instead of letting the first question fail with an error string. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 199 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer, zoom and first-run screenshots captured with no console errors; the banner was verified by pointing the base URL at a closed port, then the default was restored |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
@@ -460,7 +460,7 @@ the before-and-after numbers can be watched in the window as well as the termina
   no continuation word ("it?") can still retrieve the wrong pages. The history block helps
   the answer but cannot fix retrieval on its own.
 - Importing a user PDF is synchronous. A few pages take seconds; a 500-page text PDF takes
-  minutes. The window shows an "Indexingâ€¦" state and refuses a second upload while one runs,
+  minutes. The window shows an "Indexing…" state and refuses a second upload while one runs,
   but there is no percentage and no cancel, and a failure is reported only at the end. Removing
   an upload is still `python -m src.library remove`; the Documents page has no delete button
   yet. Scanned PDFs are still refused rather than OCR'd.
@@ -478,7 +478,7 @@ the before-and-after numbers can be watched in the window as well as the termina
   driver that keeps crashing.
 - The vector cache is tied to `nomic-embed-text`, its task prefix and the chunk file. Changing
   any of them rebuilds all 5,988 vectors, 165 s on this machine.
-- Table chunks run to ~3,200 characters, 4Ã— text chunks. If short table questions miss,
+- Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
   split table pages at register headings instead of by size.
 - Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
   retriever in January. Two or three figure questions are held back for exactly that.
@@ -508,7 +508,7 @@ by default those stay on the machine too. A hosted endpoint is still possible th
 `base_url`, as an option rather than a dependency.
 
 **Why not use a vector database (Chroma, FAISS)?**
-The whole index is 5,988 Ã— 768 floats, 18.9 MB, and one matrix multiply finds the top five in
+The whole index is 5,988 × 768 floats, 18.9 MB, and one matrix multiply finds the top five in
 milliseconds. A database adds an install, a background service and a failure mode without
 making this faster; the vectors would still be built the same way. Revisit if the corpus
 grows by an order of magnitude.
@@ -533,18 +533,18 @@ Text retrieval cannot see a pinout diagram. The page model embeds an image of th
 cheap and precise; images are added for tables and figures.
 
 **How do you know retrieval improved?**
-25â€“30 questions with a known page and a tag (`text`, `table`, `figure`, `not-in-docs`),
+25–30 questions with a known page and a tag (`text`, `table`, `figure`, `not-in-docs`),
 five never used for tuning, scored before and after each change, per tag.
 
 **How does a conversation keep context without an extra model call?**
-Two small pieces. A follow-up rule ("andâ€¦", "what aboutâ€¦") prepends the previous question
+Two small pieces. A follow-up rule ("and…", "what about…") prepends the previous question
 for retrieval, and the last three turns go into the prompt as plain context with their
 citation markers stripped. Retrieval stays per-turn, so every source list still comes from
 that turn's search; nothing old can be cited by accident.
 
 **How does "chat with this PDF" work?**
 The document id is already in every chunk record, so `--doc` ranks only that PDF's rows of
-the matrix â€” no second index and no re-embedding. `python -m src.library add` puts a user's
+the matrix — no second index and no re-embedding. `python -m src.library add` puts a user's
 PDF into the same hash-named cache and records its path in `index/library.json`, so imported
 documents behave exactly like corpus documents.
 
@@ -569,7 +569,7 @@ opposite case: it has to travel to the demo laptop, so it stays with the project
 **How do you know the loader and chunker still work after a change?**
 127 automated checks run in under a second: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
-report claims â€” page numbering, no cross-page chunks, table pages kept whole, ranking by
+report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
 cosine, BM25 and the repeated-term gate, citations mapped back to pages, page expansion
 deduping by page, document scoping, follow-up retrieval, and both answer profiles.
 
