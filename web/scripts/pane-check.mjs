@@ -25,7 +25,7 @@ await page.goto(base)
 await page.waitForSelector('.empty')
 await page.locator('.prompt').fill('What is a process?')
 await page.keyboard.press('Enter')
-await page.waitForSelector('.sourcerow')
+await page.waitForSelector('.sourcerow', { timeout: 120000 })
 await page.waitForSelector('.pageimg.ready', { timeout: 60000 })
 
 async function assertPage(label, expectedDoc, expectedPage) {
@@ -77,6 +77,17 @@ const enlarged = await page
   .evaluate((img) => `${img.naturalWidth}x${img.naturalHeight}`)
 console.log('lightbox |', enlarged)
 if (enlarged === '0x0') problems.push('lightbox image did not load')
+
+// A tall page must scroll at its own size instead of being shrunk to fit.
+const box = await page
+  .locator('.lightbox')
+  .evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+await page.locator('.lightbox').evaluate((el) => el.scrollTo(0, el.scrollHeight))
+const scrolled = await page.locator('.lightbox').evaluate((el) => el.scrollTop)
+console.log('lightbox scroll |', box.scroll, '>', box.client, '| top', scrolled)
+if (box.scroll <= box.client) problems.push('lightbox does not scroll')
+if (scrolled <= 0) problems.push('lightbox did not scroll')
+
 await page.keyboard.press('Escape')
 await page.waitForSelector('.lightbox', { state: 'detached' })
 

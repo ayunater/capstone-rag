@@ -39,6 +39,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="pixeloPDF",
+    icon="assets/pixelopdf.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

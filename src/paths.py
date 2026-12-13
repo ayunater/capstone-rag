@@ -86,6 +86,11 @@ def settings_file() -> Path:
     return data_dir() / "settings.json"
 
 
+def logs_dir() -> Path:
+    """Rotating logs, so a packaged app that dies silently leaves evidence."""
+    return data_dir() / "logs"
+
+
 def index_dir() -> Path:
     """The writable index.
 

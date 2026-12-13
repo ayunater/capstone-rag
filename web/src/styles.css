@@ -3,7 +3,8 @@
   The look follows the Practical PDF Studio desktop app: near-black base, one lime
   accent, JetBrains Mono for text and Space Mono for headings, square 2px panes with
   the title sitting on the border, a block cursor after page titles, a "$" prompt.
-  No shadows, no glows, no corner marks. The only motion is the cursor and spinners.
+  No drop shadows and no corner marks. The one effect is the neon glow in the last block
+  of this file, driven by the --glow-* tokens. The only motion is the cursor and spinners.
 */
 
 @font-face {
@@ -33,20 +34,29 @@
 :root {
   color-scheme: dark;
 
-  --bg: #0e0f13;
-  --card: #15171d;
-  --card-2: #1a1c24;
-  --line: #2a2d38;
+  --bg: #1c1f27;
+  --card: #242832;
+  --card-2: #2c313d;
+  --line: #404758;
   --ink: #eceef3;
   --ink-soft: color-mix(in srgb, var(--ink) 82%, var(--bg));
   --muted: #9aa0b0;
-  --muted-2: #8a91a2;
+  --muted-2: #959cad;
 
   --accent: #bef264;
   --accent-fill: #bef264;
   --accent-ink: #12150a;
   --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
-  --code: #0a0b0e;
+  --code: #161920;
+
+  /* neon glow: every glow below reads these; set them to none to switch it off */
+  --glow-dot: 0 0 8px color-mix(in srgb, var(--accent) 80%, transparent);
+  --glow-box-soft: 0 0 14px color-mix(in srgb, var(--accent) 28%, transparent);
+  --glow-box: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent);
+  --glow-fill: 0 0 16px color-mix(in srgb, var(--accent-fill) 40%, transparent);
+  --glow-rule: 0 0 9px color-mix(in srgb, var(--accent) 65%, transparent);
+  --glow-line: 0 -8px 22px -12px color-mix(in srgb, var(--accent) 60%, transparent);
+  --glow-drop: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 40%, transparent));
   --code-fg: #cdee9a;
 
   --error: #ef6a5a;
@@ -1503,21 +1513,27 @@ code {
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: auto;
   padding: 28px;
   background: rgba(8, 9, 12, 0.92);
+  overscroll-behavior: contain;
 }
 
 .lightboximg {
+  display: block;
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
   max-width: 100%;
-  max-height: 100%;
   border: 1px solid var(--line);
   background: #fff;
 }
 
 .lightboxclose {
-  position: absolute;
+  position: fixed;
   top: 16px;
   right: 16px;
   display: grid;
@@ -1914,4 +1930,250 @@ code {
     padding-right: 18px;
     padding-left: 18px;
   }
+}
+
+/* -------------------------------------------------------------- settings */
+
+.settingspage {
+  padding-bottom: 48px;
+}
+
+.settingsform {
+  margin-top: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field > span {
+  color: var(--muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.field input {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.field input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.field input[readonly] {
+  color: var(--muted);
+  background: var(--card-2);
+}
+
+.field small,
+.toggle small {
+  color: var(--muted-2);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.fieldrow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.toggle input {
+  margin-top: 2px;
+  accent-color: var(--accent-fill);
+}
+
+.toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toggle strong {
+  font-size: 12.5px;
+}
+
+.settingsactions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.settingsnote {
+  margin: 18px 0 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.settingshint {
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.settingsfoot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 34px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-2);
+  font-size: 10.5px;
+  word-break: break-all;
+}
+
+.testbox {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 22px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  font-size: 11.5px;
+}
+
+.testbox strong {
+  font-size: 12.5px;
+}
+
+.testbox span {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.testbox.ok {
+  border-color: var(--accent);
+}
+
+.testbox.bad {
+  border-color: var(--error);
+}
+
+.testbox pre {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--code);
+  color: var(--code-fg);
+  overflow-x: auto;
+}
+
+.testbox code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .fieldrow {
+    grid-template-columns: 1fr;
+  }
+
+  .settingsactions {
+    flex-wrap: wrap;
+  }
+}
+
+/* ------------------------------------------------------------------ neon glow */
+/* Everything here reads the --glow-* tokens at the top of the file. The white theme sets them
+   to none, so slides stay clean. Delete this block to remove the glow completely. */
+
+.empty h1::after,
+.docshead h1::after,
+.placeholderhead h1::after,
+.caret,
+.statusline i,
+.dot,
+.pulse,
+.recentdot.scoped {
+  box-shadow: var(--glow-dot);
+}
+
+.logomark {
+  filter: var(--glow-drop);
+}
+
+.doccard,
+.navitem.active,
+.cite:hover,
+.askdoc:hover {
+  box-shadow: var(--glow-box-soft);
+}
+
+.sugg:hover,
+.sourcerow.selected,
+.composer:focus-within,
+.recent:focus-within,
+.doccard:focus-within {
+  box-shadow: var(--glow-box);
+}
+
+.newchat:hover,
+.navadd:hover:not(:disabled),
+.docadd:hover:not(:disabled),
+.themechip:hover,
+.clearbtn:hover:not(:disabled),
+.scope:hover:not(:disabled),
+.dropzone:hover:not(:disabled),
+.pagebutton:hover:not(:disabled),
+.lightboxclose:hover,
+.docrow:hover {
+  box-shadow: var(--glow-box-soft);
+}
+
+.send:not(:disabled),
+.primary:not(:disabled) {
+  box-shadow: var(--glow-fill);
+}
+
+.answer {
+  position: relative;
+}
+
+/* the glow sits on a copy of the 2px rule, so it hugs the rule and not the whole answer */
+.answer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: var(--glow-rule);
+  pointer-events: none;
+}
+
+.composerwrap {
+  box-shadow: var(--glow-line);
 }

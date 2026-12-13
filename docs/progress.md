@@ -31,32 +31,33 @@ pywebview in a WebView2 window (`src/desktop.py`): nav, greeting with real quest
 sheet, streamed chat, source rows with page pills, a cited-page pane and its enlarged viewer.
 From 28 Dec the plus in the nav and the Documents page add a PDF through `POST /api/upload`;
 the upload is saved under `index/uploads`, embedded on this machine and listed beside the
-bundled demo library rather than replacing it. History and Settings, the clean-machine install
-and ColSmol land in the weeks that follow.
+bundled demo library rather than replacing it. History, the clean-machine install and
+ColSmol land in the weeks that follow.
 
 ## 2. What is built
 
 | File | Lines | Job |
 | --- | --- | --- |
 | `src/loader.py` | 217 | PDF → `Document` with `Page` objects, each carrying its 1-based page number; folds ligatures and rejoins hyphenated line breaks |
-| `src/chunker.py` | 288 | `Page` text → `Chunk` records, page number preserved |
+| `src/chunker.py` | 294 | `Page` text → `Chunk` records, page number preserved |
 | `src/corpus.py` | 105 | reads the corpus manifest, warns on pages with no text, builds all chunk files |
-| `src/paths.py` | 152 | per-user settings folder, project index folder, upload folder, one place that decides all three |
+| `src/paths.py` | 157 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
+| `src/logs.py` | 103 | one rotating log file and hooks for uncaught exceptions; the folder opens from Settings |
 | `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
-| `src/ollama.py` | 160 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked |
-| `src/search.py` | 434 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`) |
+| `src/ollama.py` | 188 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked; lists installed models for the Settings test |
+| `src/search.py` | 442 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
 | `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
-| `src/answer.py` | 298 | retrieved pages → numbered prompt → answer with cited pages; optional history, document scope and a live text callback; `--detailed` widens the budget |
-| `src/chat.py` | 161 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
+| `src/answer.py` | 409 | retrieved pages → numbered prompt → answer with cited pages; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
+| `src/chat.py` | 189 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 498 | the window's seam: health, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), page PNGs with an optional thumbnail DPI, static `web/dist`, path-traversal refusal |
-| `src/desktop.py` | 107 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin |
-| `web/` | 3,088 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, Documents page split into Your PDFs and Demo library, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged viewer, scope select, placeholder History and Settings; CSS theme |
+| `src/server.py` | 869 | the window's seam: health with an app marker and version, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
+| `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
+| `web/` | 3,997 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, Documents page split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), placeholder History; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
-| `tests/` | 14 test files | 171 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API, including upload |
+| `tests/` | 14 test files | 196 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API, including upload, removal, settings validation and log setup |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
@@ -64,8 +65,8 @@ and ColSmol land in the weeks that follow.
 | `scripts/setup-vision.bat` | 60 | one-time January install: CPU torch, Sentence Transformers, ColSmol-500M/256M prefetch, smoke test |
 | `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
 
-Current numbers: **8 documents, 2,236 pages on disk, 1,712 pages indexed, 5,988 chunks**,
-5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
+Current numbers: **8 documents, 2,236 pages on disk, 1,712 selected pages (1,706 with text),
+5,988 chunks**, 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
 
 ## 3. Twenty decisions, and the reason for each
 
@@ -428,6 +429,7 @@ the repo still records exactly what the index was built from.
 | 27 Dec | shell moved from PySide6 to React + Vite served by a loopback API and shown in pywebview; clickable `[n]`, thumbnails at 40 DPI, PyInstaller onedir build and Inno Setup installer | done, 4.0 s cached repeat; packaged exe served and seeded its index; installer compiled |
 | 28 Dec | second visual pass against the Stratify reference (full-bleed layout, Inter, bento cards, detached composer); fixed the cited-page viewer passing `doc_id` where the pane read `doc`; added `POST /api/upload` and the plus/Documents flow that keeps the demo library beside user PDFs | done, upload embedded and asked in the window; `pane-check.mjs` drives row, `[n]` and enlarged view with no console errors; 171 tests; rebuilt installer's exe uploaded, listed and rendered a PDF in a clean home |
 | 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload → list → remove exercised through the served page; installer not rebuilt after the rename |
+| 30 Dec | **Settings:** replaced the placeholder with a real page — answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 196 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer and zoom screenshots captured with no console errors |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet

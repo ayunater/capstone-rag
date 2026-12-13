@@ -33,6 +33,40 @@ export async function removePdf(docId) {
   return payload
 }
 
+async function postJson(path, body = {}) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: apiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || `the request returned ${response.status}`)
+  }
+  return payload
+}
+
+export async function fetchSettings() {
+  const response = await fetch('/api/settings')
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || `the settings returned ${response.status}`)
+  }
+  return payload
+}
+
+export function saveSettings(changes) {
+  return postJson('/api/settings', { changes })
+}
+
+export function testModels() {
+  return postJson('/api/test')
+}
+
+export function openLogs() {
+  return postJson('/api/logs/open')
+}
+
 // One streaming request. The server writes newline-delimited JSON and closes;
 // `fetch` hands us the body as a byte stream, so we decode, split on newlines
 // and hand each event to the caller as soon as it lands.

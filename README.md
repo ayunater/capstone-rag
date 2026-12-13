@@ -115,7 +115,7 @@ Code folders are added with the task that needs them, not before.
 
 Eight free documents: OSTEP chapters 4, 5, 18 and 26, Lessons In Electric Circuits
 volumes I and IV, Computer Networks: A Systems Approach v6.1, and the RP2040 datasheet
-(91 of its 615 pages). 1,712 indexed pages, 5,988 chunks.
+(91 of its 615 pages). 1,712 selected pages, 1,706 with text, 5,988 chunks.
 
 `data/sources.json` is the manifest that decides what gets indexed, including optional
 page ranges; `docs/pdf-list.md` is the bibliography (title, source, licence, page count).
@@ -206,6 +206,7 @@ Two writable locations, for two different reasons:
 | What | Where | Why |
 | --- | --- | --- |
 | Settings | `%LOCALAPPDATA%\capstone-rag\settings.json` (macOS: `~/Library/Application Support/capstone-rag/`) | an installed app lives under `Program Files`, which is not writable, so a file saved next to the `.exe` silently fails to persist |
+| Logs | `%LOCALAPPDATA%\capstone-rag\logs\app.log` | the packaged build has no console, so a crash must leave a line somewhere |
 | Index | `index/` inside the project | it has to travel to the demo laptop, so it is copied with the folder |
 
 `src/paths.py` resolves both. `CAPSTONE_RAG_HOME` moves the settings folder, which is how tests avoid the real one (and how a USB-stick demo could keep its own). `src/settings.py` is the only module that touches the file:
@@ -224,13 +225,18 @@ Behaviour that matters: saves are atomic (temp file, then replace), keys a newer
 
 The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, same fix.
 
+**Logging.** `src/logs.py` attaches one rotating file handler (1 MB, three backups) and records
+uncaught exceptions from the main thread and from worker threads. `desktop.main` and `server.main`
+call it once; the Settings page has an **Open log folder** button, and the folder is shown under
+the form even when the file manager cannot be opened.
+
 ## Tests (8–26 Dec)
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-189 tests, about 18 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+196 tests, about 22 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -241,28 +247,29 @@ python -m unittest discover -s tests -v
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message, hybrid ranking: cosine winner not automatically first, `hybrid=False` reproduces the old order, the repeated-term gate, one hit per page, scoped hybrid search, all-pages fallback |
 | `tests/test_lexical.py` | tokenizer keeps `gpio4`/`0x40014000` and drops stop and instruction words, minimal stemmer plus the words it must not merge, per-page aggregation, BM25 ordering and qtf cap, gate fires only on a repeated content word and never empties the result set |
-| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, refusal normalised to one string, no sources means no model call, model failure surfaced, per-page truncation, whole-page expansion before prompting, detailed-mode budgets and explicit `-k`, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
+| `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, out-of-range markers dropped, cited sources flagged, refusal boundary (a quoted phrase is not a refusal), no sources means no model call, model failure surfaced, per-page truncation and centring on the matching chunk, whole-page expansion before prompting, `top_k` in normal mode and six in detailed mode, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo` |
+| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the Ollama test reports installed, missing and unreachable; the log-folder endpoint |
 
 ## What is verified (and what is not)
 
 | Area | Verified | Not verified |
 | --- | --- | --- |
 | Loader | 8 corpus PDFs and generated test PDFs; Windows 11, Python 3.14 | real password-protected PDFs; files above 1 GB |
-| Chunker | 5,988 chunks over 1,712 pages; datasheet page 201 measured | table pages other than the datasheet sample |
-| Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file | macOS/Linux branches (code written, not run); packaged app |
+| Chunker | 5,988 chunks over 1,706 pages (1,712 selected); datasheet page 201 measured | table pages other than the datasheet sample |
+| Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file; the Settings page read the defaults, saved `top_k`/`hybrid`, refused six bad patches (400/409), and the Ollama test found both installed models; a run wrote `logs/app.log` | macOS/Linux branches (code written, not run); packaged window clicking through the page; a missing model on a clean machine |
 | Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
 | Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
 | Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260×820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (2 cited, 3 marked `retrieved`) in 4.5–5.0 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it full height; `pane-check.mjs` drives all three paths with no console errors; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
+| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260×820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (2 cited, 3 marked `retrieved`) in 4.5–5.0 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it at natural size with the tall image scrolling (720×1080 in an 820px window, measured `scrollHeight` 1138); `pane-check.mjs` drives all three paths plus the scroll with no console errors; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact | large PDFs (indexing time); password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
+| CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
 
@@ -572,12 +579,16 @@ one answer path; the window owns no retrieval logic.
 
 ![Documents: upload and remove your own PDF beside the bundled demo library](docs/ui/web-documents-29-dec.png)
 
-**Look.** The window is a terminal: JetBrains Mono for text, Space Mono for headings, a near-black
+![Settings: models, retrieval depth and a live Ollama test](docs/ui/web-settings-29-dec.png)
+
+**Look.** The window is a terminal: JetBrains Mono for text, Space Mono for headings, a deep slate
 ground with one lime accent, 2px panes whose title sits on the top border, a `$` prompt, a block
-cursor after a page title, and no shadows or glows. Two themes ship - `black` (default) and a
-high-contrast `white` for projectors; the `T` key or the sidebar chip switches, and the choice is
-kept in `localStorage`. The three zones stayed - nav, work column, cited page - because the cited
-page is the point of the app.
+cursor after a page title, and a soft neon glow on active edges. The glow is a set of CSS tokens,
+so it can be turned off in one place; the white theme already sets them to `none` because a halo
+smudges on a projector. Two themes ship - `black` (default) and a high-contrast `white` for
+projectors; the `T` key or the sidebar chip switches, and the choice is kept in `localStorage`.
+The three zones stayed - nav, work column, cited page - because the cited page is the point of
+the app.
 
 **Why React.** The first pass was PySide6; every visual change meant QSS and repaint debugging.
 The shell moved to the same pattern as the other desktop project: a built web front end, a fixed
@@ -606,8 +617,9 @@ with it - a real answer that happens to quote the phrase is kept.
 **Cited pages.** Each row carries a marker, the document, a page pill, a 40×52 thumbnail rendered
 at 40 DPI and an `image` pill once the render lands. The first cited page opens in the pane when
 the answer arrives; clicking a row or a `[n]` marker in the answer swaps to that page. The pane is
-a viewer, not a stamp: clicking the page opens it over the window at full height, and Escape or
-the close button returns. A refusal has no sources and clears the pane.
+a viewer, not a stamp: clicking the page opens it over the window at its natural size and the
+enlarged view scrolls when the page is taller than the window, with the close button pinned in
+place. Escape or the close button returns. A refusal has no sources and clears the pane.
 
 The first version had a real bug here: a source object carries `doc_id`, the pane reads `doc`,
 so clicking a row requested `doc=undefined` and the image 404'd. Mapping happens in one place
@@ -627,8 +639,17 @@ corpus is refused.
 **Scope and reset.** The select in the composer writes `session.doc_id` at ask time, the same
 switch as `--doc`. Clear starts a new session and returns to the greeting. Enter sends.
 
-**Nav.** Documents is a real page. History and Settings still open a short page saying what lands
-there next; a nav that is drawn but dead would be worse.
+**Settings.** A real page now, not a placeholder. It edits the answer model, `top_k` (1-10,
+default 5), hybrid ranking, the Ollama base URL and the request timeout, and shows the embedding
+model as read-only because changing it would leave every saved vector generated by the old model.
+**Test Ollama** asks `/api/tags` and reports the installed and missing models, with the exact
+`ollama pull` commands when one is absent; a stopped daemon is shown as a message, not a crash.
+The page also shows which keys an environment variable currently overrides, so a saved value
+that cannot take effect says so. `POST /api/settings` validates keys, types and ranges, refuses
+the embedding model, saves atomically, and applies to the next question without a restart.
+
+**Nav.** Documents and Settings are real pages. History still opens a short page saying what
+lands there next; a nav that is drawn but dead would be worse.
 
 **Check and package.** `web/scripts/shot.mjs` screenshots the running window through Edge for
 the visual check (`SHOT_ROUTE=Documents` reaches another page, `SHOT_ZOOM=1` opens the page
@@ -656,10 +677,11 @@ streams the answer, and turns the cited pages into rows with pills and thumbnail
 page image. On 28 Dec the plus and the Documents page began adding PDFs through the window,
 with the eight demo PDFs kept in their own section. On 29 Dec the window was reskinned as
 **pixeloPDF**: a terminal-style black/white UI, cited-first sources, recent questions, a remove
-button, and the loopback API hardened with a Host check and a token. Next is the rest of week 4:
-History and Settings, and the Settings Test button. Week 5 finishes packaging (clean-machine
-install, installer size, hardware fallback, storage); week 6 hooks in ColSmol and settles the
-composer (`docs/ui-reference.md`).
+button, and the loopback API hardened with a Host check and a token. The same week added a
+Settings page with a real Ollama test, a rotating log file, CI for the tests and the web build,
+and a scrollable enlarged page viewer. Next is the rest of week 4 (History) and week 5
+(clean-machine install, installer rebuild, hardware fallback, storage); week 6 hooks in ColSmol
+and settles the composer (`docs/ui-reference.md`).
 
 Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
 PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the

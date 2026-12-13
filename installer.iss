@@ -14,6 +14,7 @@ DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=dist
 OutputBaseFilename=pixeloPDF-Setup
+SetupIconFile=assets\pixelopdf.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
 SolidCompression=yes

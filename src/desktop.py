@@ -17,18 +17,21 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import secrets
 import sys
 import threading
 import urllib.error
 import urllib.request
 
-from src import paths
-from src.server import serve
+from src import logs, paths
+from src.server import SERVER_VERSION, serve
 
 APP_PORT = 48732
 DEV_PORT = 8765
 DEV_URL = "http://127.0.0.1:5173/"
+
+log = logging.getLogger(__name__)
 
 
 def healthy(port: int, timeout: float = 0.7) -> bool:
@@ -61,6 +64,14 @@ def main(argv: list[str] | None = None) -> int:
         help="open the Vite dev server on :5173; start `python -m src.server --no-static` first",
     )
     args = parser.parse_args(argv)
+
+    log_path = logs.setup()
+    log.info(
+        "pixeloPDF %s starting; home %s; log %s",
+        SERVER_VERSION,
+        paths.data_dir(),
+        log_path,
+    )
 
     server = None
     if args.dev:

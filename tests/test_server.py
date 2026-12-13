@@ -13,6 +13,7 @@ from unittest import mock
 from urllib.parse import quote
 
 from src.answer import Answer, Source
+from src import ollama, settings
 from src.library import LibraryError
 from src.pageimage import PageImageError, render_page
 from src.server import Api, ApiError, document_overview, serve
@@ -109,6 +110,107 @@ class ServerTest(unittest.TestCase):
                 }
             ],
         )
+
+    # -- settings --------------------------------------------------------
+
+    def test_settings_read_reports_the_defaults_and_file_paths(self) -> None:
+        with mock.patch(
+            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+        ):
+            status, _, data = self.request("GET", "/api/settings")
+
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertEqual(payload["values"]["top_k"], 5)
+        self.assertIn("embed_model", payload["read_only"])
+        self.assertIn("settings.json", payload["settings_file"])
+        self.assertTrue(payload["log_file"].endswith("app.log"))
+
+    def test_settings_write_saves_only_the_changed_keys(self) -> None:
+        saved: dict = {}
+
+        def fake_save(changes):
+            saved.update(changes)
+
+        with mock.patch("src.server.settings.save", side_effect=fake_save) as save, mock.patch(
+            "src.server.settings.load",
+            side_effect=lambda: {**settings.DEFAULTS, **saved},
+        ):
+            status, _, data = self.request(
+                "POST",
+                "/api/settings",
+                {"changes": {"top_k": 3, "hybrid": False}},
+            )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(saved, {"top_k": 3, "hybrid": False})
+        save.assert_called_once()
+        self.assertEqual(json.loads(data)["values"]["top_k"], 3)
+
+    def test_settings_write_rejects_bad_keys_and_types(self) -> None:
+        cases = [
+            ({"topk": 3}, 400),  # a typo must not be written and ignored
+            ({"top_k": 99}, 400),
+            ({"hybrid": "yes"}, 400),
+            ({"base_url": "not a url"}, 400),
+            ({"embed_model": "other"}, 409),
+            ({}, 400),
+        ]
+        with mock.patch("src.server.settings.save") as save:
+            for changes, expected in cases:
+                with self.subTest(changes=changes):
+                    status, _, _ = self.request(
+                        "POST", "/api/settings", {"changes": changes}
+                    )
+                    self.assertEqual(status, expected)
+        save.assert_not_called()
+
+    def test_test_endpoint_reports_installed_and_missing_models(self) -> None:
+        with mock.patch(
+            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+        ), mock.patch(
+            "src.server.ollama.list_models",
+            return_value=["qwen3.5:4b", "nomic-embed-text:latest"],
+        ):
+            _, _, data = self.request("POST", "/api/test", {})
+
+        payload = json.loads(data)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["missing"], [])
+
+        with mock.patch(
+            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+        ), mock.patch("src.server.ollama.list_models", return_value=["qwen3.5:4b"]):
+            _, _, data = self.request("POST", "/api/test", {})
+
+        payload = json.loads(data)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["missing"], ["nomic-embed-text"])
+        self.assertIn("ollama pull nomic-embed-text", payload["pulls"])
+
+    def test_test_endpoint_survives_a_stopped_ollama(self) -> None:
+        with mock.patch(
+            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+        ), mock.patch(
+            "src.server.ollama.list_models",
+            side_effect=ollama.OllamaUnavailable("cannot reach Ollama"),
+        ):
+            status, _, data = self.request("POST", "/api/test", {})
+
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertFalse(payload["ok"])
+        self.assertIn("cannot reach Ollama", payload["message"])
+        self.assertEqual(len(payload["pulls"]), 2)
+
+    def test_log_folder_endpoint_returns_the_path(self) -> None:
+        with mock.patch(
+            "src.server.logs.open_folder", return_value="C:/logs/capstone-rag"
+        ):
+            status, _, data = self.request("POST", "/api/logs/open", {})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(data), {"path": "C:/logs/capstone-rag"})
 
     # -- ask -------------------------------------------------------------
 

@@ -6,6 +6,7 @@ import Conversation from './components/Conversation'
 import Composer from './components/Composer'
 import PagePane from './components/PagePane'
 import Documents from './components/Documents'
+import Settings from './components/Settings'
 import Placeholder from './components/Placeholder'
 import { applyTheme, loadTheme, nextTheme } from './theme'
 
@@ -436,19 +437,7 @@ export default function App() {
             </Placeholder>
           )}
 
-          {route === 'settings' && (
-            <Placeholder title="Settings" week="week 4">
-              <p>
-                Both models run on this machine through Ollama:{' '}
-                <code>nomic-embed-text</code> for search and <code>qwen3.5:4b</code> for answers.
-                Nothing is sent to a cloud API.
-              </p>
-              <p className="muted">
-                The week-4 page adds a model picker and a <strong>Test</strong> button that asks
-                Ollama for one token, so a stopped daemon is visible before the first question.
-              </p>
-            </Placeholder>
-          )}
+          {route === 'settings' && <Settings />}
         </div>
 
         {route === 'ask' && (

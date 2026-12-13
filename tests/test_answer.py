@@ -7,7 +7,7 @@ from unittest import mock
 
 import numpy as np
 
-from src import ollama
+from src import ollama, settings
 from src.answer import (
     NOT_FOUND,
     ask,
@@ -105,6 +105,15 @@ class AnswerTest(unittest.TestCase):
                 ask("What is a process?")
 
         self.assertEqual(search.call_args.kwargs["k"], 5)
+
+    def test_normal_mode_follows_the_saved_top_k(self) -> None:
+        with mock.patch(
+            "src.answer.settings.load", return_value={**settings.DEFAULTS, "top_k": 3}
+        ), mock.patch("src.answer.search_pages", return_value=HITS) as search:
+            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+                ask("What is a process?")
+
+        self.assertEqual(search.call_args.kwargs["k"], 3)
 
     def test_detailed_mode_retrieves_six_sources_and_a_wider_context(self) -> None:
         with mock.patch("src.answer.search_pages", return_value=HITS) as search:

@@ -278,9 +278,18 @@ def ask(
 
     if hits is None:
         # Rank with chunks, widen the winners to whole pages for the prompt.
+        # `--detailed` keeps its six sources; normal mode follows the Settings
+        # page's top_k, whose default of 5 matches the evaluated baseline.
+        source_count = (
+            k
+            if k is not None
+            else config["top_k"]
+            if not detailed
+            else profile["sources"]
+        )
         hits = search_pages(
             retrieval if retrieval is not None else question,
-            k=k if k is not None else profile["sources"],
+            k=source_count,
             index=index,
             doc_id=doc_id,
             hybrid=hybrid,

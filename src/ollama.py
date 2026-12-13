@@ -56,6 +56,34 @@ def post_json(url: str, payload: dict, timeout: float) -> dict:
         raise OllamaError(f"{url} returned something that is not JSON: {exc}") from exc
 
 
+def list_models(base_url: str, timeout: float = 3.0) -> list[str]:
+    """The model names Ollama has locally, for the Settings test button.
+
+    A missing server or a non-JSON reply becomes an ``OllamaError`` with the
+    same human-readable style as the chat path, so the UI has one error shape.
+    """
+    url = f"{base_url.rstrip('/')}/api/tags"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            payload = json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        raise OllamaError(f"{url} returned HTTP {exc.code}") from exc
+    except urllib.error.URLError as exc:
+        raise OllamaUnavailable(
+            f"cannot reach Ollama at {url} ({exc.reason}). Is `ollama serve` running?"
+        ) from exc
+    except json.JSONDecodeError as exc:
+        raise OllamaError(f"{url} returned something that is not JSON: {exc}") from exc
+
+    names = []
+    for item in payload.get("models", []) if isinstance(payload, dict) else []:
+        if isinstance(item, dict):
+            name = item.get("name") or item.get("model")
+            if isinstance(name, str) and name:
+                names.append(name)
+    return sorted(set(names))
+
+
 def chat(
     messages: list[dict],
     *,

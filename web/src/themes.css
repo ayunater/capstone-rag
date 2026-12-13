@@ -20,4 +20,13 @@
   --code: #eef0f4;
   --code-fg: #2f5a00;
   --error: #b42318;
+
+  /* no glow on white: it reads as a smudge on a projector */
+  --glow-dot: none;
+  --glow-box-soft: none;
+  --glow-box: none;
+  --glow-fill: none;
+  --glow-rule: none;
+  --glow-line: none;
+  --glow-drop: none;
 }

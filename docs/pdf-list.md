@@ -20,7 +20,7 @@ so it doubles as the bibliography.
 | 7 | Lessons In Electric Circuits, Vol. IV (Digital) | `liec-digital.pdf` | 516 | CC BY | diagrams, truth tables | added |
 | 8 | Computer Networks: A Systems Approach, v6.1 | `cn-systems-approach.pdf` | 489 | CC BY 4.0 | protocol questions, layered diagrams | added |
 
-Total: 2,236 pages on disk, 1,712 pages indexed, 5,997 chunks.
+Total: 2,236 pages on disk, 1,712 selected, 1,706 with text, 5,988 chunks.
 
 ## Sources and attribution
 
