@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { removePdf, streamAsk, uploadPdf } from './api'
+import { removePdf, fetchSetup, streamAsk, uploadPdf } from './api'
 import Nav from './components/Nav'
 import EmptyState from './components/EmptyState'
 import Conversation from './components/Conversation'
@@ -7,6 +7,7 @@ import Composer from './components/Composer'
 import PagePane from './components/PagePane'
 import Documents from './components/Documents'
 import Settings from './components/Settings'
+import SetupCheck from './components/SetupCheck'
 import Placeholder from './components/Placeholder'
 import { applyTheme, loadTheme, nextTheme } from './theme'
 
@@ -64,6 +65,8 @@ export default function App() {
   const [removing, setRemoving] = useState('')
   const [recent, setRecent] = useState(loadRecent)
   const [theme, setTheme] = useState(loadTheme)
+  const [setup, setSetup] = useState(null)
+  const [checkingSetup, setCheckingSetup] = useState(false)
 
   const session = useRef(newSessionId())
   const startedAt = useRef(0)
@@ -103,6 +106,28 @@ export default function App() {
     const timer = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(timer)
   }, [busy])
+
+  // First-run check, once per window. The index is readable without Ollama, so
+  // a failure does not block the app; it is reported above the question box.
+  const checkSetup = useCallback(async () => {
+    setCheckingSetup(true)
+    try {
+      setSetup(await fetchSetup())
+    } catch (error) {
+      setSetup({
+        ok: false,
+        message: `the setup check failed: ${String(error.message || error)}`,
+        missing: [],
+        pulls: [],
+      })
+    } finally {
+      setCheckingSetup(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    checkSetup()
+  }, [checkSetup])
 
   useEffect(() => {
     if (route !== 'ask' || !stick.current) return
@@ -396,6 +421,12 @@ export default function App() {
 
         <main className="main">
         <div className="scroll" ref={scroller} onScroll={onScroll}>
+          <SetupCheck
+            setup={setup}
+            checking={checkingSetup}
+            onRecheck={checkSetup}
+            onDismiss={() => setSetup(null)}
+          />
           {route === 'ask' &&
             (turns.length === 0 ? (
               <EmptyState

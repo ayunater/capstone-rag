@@ -203,6 +203,41 @@ class ServerTest(unittest.TestCase):
         self.assertIn("cannot reach Ollama", payload["message"])
         self.assertEqual(len(payload["pulls"]), 2)
 
+    def test_setup_probe_is_a_get_with_no_token(self) -> None:
+        # The window asks on launch, before the user has changed anything, so
+        # the probe must work as a plain GET; it is read-only and loopback-only.
+        with mock.patch(
+            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+        ), mock.patch(
+            "src.server.ollama.list_models",
+            return_value=["qwen3.5:4b", "nomic-embed-text:latest"],
+        ):
+            status, headers, data = self.request("GET", "/api/setup")
+
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["reachable"])
+        self.assertEqual(payload["missing"], [])
+        self.assertEqual(payload["pulls"], [])
+
+    def test_setup_probe_reports_a_stopped_ollama(self) -> None:
+        with mock.patch(
+            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+        ), mock.patch(
+            "src.server.ollama.list_models",
+            side_effect=ollama.OllamaUnavailable("cannot reach Ollama"),
+        ):
+            status, _, data = self.request("GET", "/api/setup")
+
+        self.assertEqual(status, 200)
+        payload = json.loads(data)
+        self.assertFalse(payload["ok"])
+        self.assertFalse(payload["reachable"])
+        self.assertIn("cannot reach Ollama", payload["message"])
+        self.assertEqual(payload["missing"], ["qwen3.5:4b", "nomic-embed-text"])
+        self.assertIn("ollama pull qwen3.5:4b", payload["pulls"])
+
     def test_log_folder_endpoint_returns_the_path(self) -> None:
         with mock.patch(
             "src.server.logs.open_folder", return_value="C:/logs/capstone-rag"
@@ -535,6 +570,23 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(response.status, 200)
             response.read()
             connection.close()
+
+    def test_a_client_hangup_is_not_logged_as_an_error(self) -> None:
+        httpd = serve(Api(overview=lambda: []), port=0, static_dir=None)
+        self.addCleanup(httpd.server_close)
+
+        with mock.patch("src.server.log.exception") as logged:
+            try:
+                raise ConnectionResetError("client went away")
+            except ConnectionResetError:
+                httpd.handle_error(None, ("127.0.0.1", 9999))
+            logged.assert_not_called()
+
+            try:
+                raise ValueError("a real bug")
+            except ValueError:
+                httpd.handle_error(None, ("127.0.0.1", 9999))
+            logged.assert_called_once()
 
     def test_cors_is_only_for_an_allowed_dev_origin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

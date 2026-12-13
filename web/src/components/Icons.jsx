@@ -35,6 +35,13 @@ export function Icon({ name, size = 18 }) {
           <path d="M12 7.5V12l3 2" />
         </svg>
       )
+    case 'alert':
+      return (
+        <svg {...common}>
+          <path d="M12 4 21 20H3L12 4Z" />
+          <path d="M12 10v4M12 17v.4" />
+        </svg>
+      )
     case 'settings':
       return (
         <svg {...common}>

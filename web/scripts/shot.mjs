@@ -63,6 +63,13 @@ if (process.env.SHOT_ZOOM) {
   await page.waitForTimeout(300)
 }
 
+if (process.env.SHOT_WAIT) {
+  await page
+    .waitForSelector(process.env.SHOT_WAIT, { timeout: 30000 })
+    .catch(() => problems.push(`${process.env.SHOT_WAIT} never appeared`))
+  await page.waitForTimeout(300)
+}
+
 await page.screenshot({ path: out })
 console.log(JSON.stringify({ out, problems }, null, 2))
 await browser.close()

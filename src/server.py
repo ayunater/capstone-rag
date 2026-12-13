@@ -27,6 +27,7 @@ import logging
 import mimetypes
 import os
 import secrets
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -282,6 +283,7 @@ class Api:
         except ollama.OllamaError as exc:
             return {
                 "ok": False,
+                "reachable": False,
                 "base_url": base_url,
                 "answer_model": answer_model,
                 "embed_model": embed_model,
@@ -309,6 +311,7 @@ class Api:
             message = "Ollama answered and both models are installed."
         return {
             "ok": not missing,
+            "reachable": True,
             "base_url": base_url,
             "answer_model": answer_model,
             "embed_model": embed_model,
@@ -615,6 +618,9 @@ def make_handler(
                 if path == "/api/settings":
                     self._json(api.read_settings())
                     return
+                if path == "/api/setup":
+                    self._json(api.test_models())
+                    return
                 if path == "/api/page":
                     query = parse_qs(parsed.query)
                     doc_id = (query.get("doc") or [""])[0]
@@ -823,6 +829,25 @@ def make_handler(
     return Handler
 
 
+class _Server(ThreadingHTTPServer):
+    """A client that hangs up mid-request is normal, not an error to print.
+
+    Edge closes an image request as soon as it has painted the page, and
+    socketserver would otherwise write a full traceback for every such close:
+    noise in the console and in app.log, where real failures need to stand out.
+    """
+
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(
+            exc, (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)
+        ):
+            return
+        log.exception("unhandled request error from %s", client_address)
+
+
 def serve(
     api: Api | None = None,
     *,
@@ -836,7 +861,7 @@ def serve(
     handler = make_handler(
         api or Api(), static_dir, token=token, origins=origins
     )
-    return ThreadingHTTPServer((host, port), handler)
+    return _Server((host, port), handler)
 
 
 def main(argv: list[str] | None = None) -> int:

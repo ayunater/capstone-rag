@@ -55,6 +55,17 @@ export async function fetchSettings() {
   return payload
 }
 
+// The first-run probe. Same fields as POST /api/test, but a plain GET so the
+// window can ask before the user changes anything.
+export async function fetchSetup() {
+  const response = await fetch('/api/setup')
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || `the setup check returned ${response.status}`)
+  }
+  return payload
+}
+
 export function saveSettings(changes) {
   return postJson('/api/settings', { changes })
 }
