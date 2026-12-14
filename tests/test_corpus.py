@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +41,30 @@ class TextLayerBoundaryTest(unittest.TestCase):
 
         self.assertFalse(document.has_text_layer)
         self.assertEqual(chunks, [])
+
+    def test_titles_map_file_stems_to_manifest_titles(self) -> None:
+        path = self.root / "sources.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "sources": [
+                        {
+                            "file": "scan.pdf",
+                            "title": "A Human Title",
+                            "licence": "test",
+                            "topic": "test",
+                            "pages": "",
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        self.assertEqual(corpus.document_titles(path), {"scan": "A Human Title"})
+
+    def test_a_missing_manifest_falls_back_to_ids(self) -> None:
+        self.assertEqual(corpus.document_titles(self.root / "missing.json"), {})
 
     def test_build_skips_writing_a_pdf_with_no_text(self) -> None:
         make_pdf(self.root / "scan.pdf", ["", ""])

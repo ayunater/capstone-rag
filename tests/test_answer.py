@@ -13,6 +13,7 @@ from src.answer import (
     ask,
     build_messages,
     format_history,
+    format_sources,
     page_window,
     strip_citations,
 )
@@ -48,6 +49,36 @@ class AnswerTest(unittest.TestCase):
         self.assertIn("[2] ostep-cpu-intro, page 1", user)
         self.assertIn("Question: What is a process?", user)
         self.assertIn("major OS abstraction", user)
+
+    def test_a_known_title_replaces_the_document_id_in_the_prompt(self) -> None:
+        messages = build_messages(
+            "What is a process?",
+            HITS,
+            titles={"ostep-cpu-intro": "OSTEP, Ch. 4 The Abstraction: The Process"},
+        )
+
+        self.assertIn(
+            "[1] OSTEP, Ch. 4 The Abstraction: The Process, page 10",
+            messages[1]["content"],
+        )
+        self.assertNotIn("[1] ostep-cpu-intro", messages[1]["content"])
+
+    def test_format_sources_falls_back_to_the_document_id(self) -> None:
+        block = format_sources(HITS, titles={"other": "Other"})
+
+        self.assertIn("[1] ostep-cpu-intro, page 10", block)
+
+    def test_answer_loads_titles_once_and_uses_them(self) -> None:
+        with mock.patch(
+            "src.answer.llm.chat", return_value="A process [1]."
+        ) as chat, mock.patch(
+            "src.answer.document_titles",
+            return_value={"ostep-cpu-intro": "OSTEP, Ch. 4 The Process"},
+        ):
+            ask("What is a process?", hits=HITS)
+
+        prompt = chat.call_args.args[0][1]["content"]
+        self.assertIn("[1] OSTEP, Ch. 4 The Process, page 10", prompt)
 
     def test_answer_keeps_the_reply_and_maps_citations_to_pages(self) -> None:
         with mock.patch(

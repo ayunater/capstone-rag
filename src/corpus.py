@@ -22,7 +22,7 @@ from pathlib import Path
 
 from src import paths
 from src.chunker import chunk_document, index_path, parse_pages, write_jsonl
-from src.loader import Document, load_pdf
+from src.loader import Document, doc_id_for, load_pdf
 
 DATA_DIR = paths.pdfs_dir()
 SOURCES_FILE = paths.sources_file()
@@ -40,6 +40,25 @@ class Source:
 def load_sources(path: str | Path = SOURCES_FILE) -> list[Source]:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     return [Source(**entry) for entry in raw["sources"]]
+
+
+def document_titles(path: str | Path = SOURCES_FILE) -> dict[str, str]:
+    """Human titles by document id, for the prompt.
+
+    ``ostep-threads-intro`` is a stable id but a poor label for the model; the
+    manifest already carries "OSTEP, Ch. 26 Concurrency: An Introduction". The
+    mapping is best-effort: a missing or malformed manifest falls back to the
+    ids rather than stopping an answer, and user PDFs have no manifest entry.
+    """
+    try:
+        sources = load_sources(path)
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return {
+        doc_id_for(Path(source.file)): source.title
+        for source in sources
+        if source.title
+    }
 
 
 def select_pages(document: Document, spec: str) -> list:

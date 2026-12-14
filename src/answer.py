@@ -25,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from src import llm, settings
+from src.corpus import document_titles
 from src.llm import LLMError
 from src.pageimage import PageImageError, render_sources
 from src.search import (
@@ -161,11 +162,18 @@ def page_window(text: str, anchor: str, max_chars: int) -> str:
     return window
 
 
-def format_sources(hits: list[SearchHit], *, max_chars: int = PAGE_CHARS) -> str:
+def format_sources(
+    hits: list[SearchHit],
+    *,
+    max_chars: int = PAGE_CHARS,
+    titles: dict[str, str] | None = None,
+) -> str:
+    """Numbered pages for the prompt, using a human title when one is known."""
     blocks = []
     for marker, hit in enumerate(hits, start=1):
         text = page_window(hit.text, getattr(hit, "anchor", ""), max_chars)
-        blocks.append(f"[{marker}] {hit.doc_id}, page {hit.page}\n{text}")
+        label = titles.get(hit.doc_id, hit.doc_id) if titles else hit.doc_id
+        blocks.append(f"[{marker}] {label}, page {hit.page}\n{text}")
     return "\n\n".join(blocks)
 
 
@@ -213,6 +221,7 @@ def build_messages(
     max_chars: int | None = None,
     detailed: bool = False,
     history: list[tuple[str, str]] | None = None,
+    titles: dict[str, str] | None = None,
 ) -> list[dict]:
     profile = DETAILED_PROFILE if detailed else NORMAL_PROFILE
     if max_chars is None:
@@ -224,7 +233,7 @@ def build_messages(
             "role": "user",
             "content": (
                 format_history(history)
-                + f"Sources:\n\n{format_sources(hits, max_chars=max_chars)}"
+                + f"Sources:\n\n{format_sources(hits, max_chars=max_chars, titles=titles)}"
                 + f"\n\nQuestion: {question}"
             ),
         },
@@ -260,6 +269,7 @@ def ask(
     history: list[tuple[str, str]] | None = None,
     on_text: Callable[[str], None] | None = None,
     hybrid: bool | None = None,
+    titles: dict[str, str] | None = None,
 ) -> Answer:
     """Retrieve, prompt, and return the reply with the pages behind it.
 
@@ -298,6 +308,8 @@ def ask(
     if not hits:
         return Answer(question=question, text=NOT_FOUND, sources=[], model=model)
 
+    if titles is None:
+        titles = document_titles()
     text = _reply_text(
         build_messages(
             question,
@@ -305,6 +317,7 @@ def ask(
             max_chars=profile["source_chars"],
             detailed=detailed,
             history=history,
+            titles=titles,
         ),
         on_text=on_text,
         model=model,
