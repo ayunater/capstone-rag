@@ -1,4 +1,4 @@
-"""Turn chunks into vectors with Ollama, and cache them on disk.
+"""Turn chunks into vectors with LM Studio, and cache them on disk.
 
 Why this file exists
 --------------------
@@ -42,16 +42,16 @@ from pathlib import Path
 import numpy as np
 
 from src import paths, settings
-from src.ollama import OllamaError, OllamaUnavailable, post_json
+from src.llm import LLMError, LLMUnavailable, post_json
 
 # Embedding names these locally: callers and tests already use them, and only
 # this module cares that an unavailable server means "retry the same batch".
-EmbedError = OllamaError
-EmbedUnavailable = OllamaUnavailable
+EmbedError = LLMError
+EmbedUnavailable = LLMUnavailable
 _post_json = post_json
 
 # nomic-embed-text is trained with a task prefix: "search_document: " on the text
-# being stored and "search_query: " on the question. Ollama sends text to the model
+# being stored and "search_query: " on the question. LM Studio sends text to the model
 # as it is and does not add them, so this module does. Other models get no prefix.
 _NOMIC_QUERY_PREFIX = "search_query: "
 _NOMIC_DOCUMENT_PREFIX = "search_document: "
@@ -112,7 +112,7 @@ def _request_embeddings(
     """One batch, retried on transport errors, split if the server rejects its size.
 
     A local model runner is not a reliable service: during the first full build,
-    Ollama's Vulkan backend lost the GPU and closed the connection mid-request.
+    LM Studio's GPU runner lost the device and closed the connection mid-request.
     Retrying the batch costs two seconds and saves the whole file; splitting
     handles an input the runner refuses rather than a dead server.
     """
@@ -120,11 +120,24 @@ def _request_embeddings(
     for attempt in range(attempts):
         try:
             reply = _post_json(url, {"model": model, "input": batch}, timeout)
-            embeddings = reply.get("embeddings")
-            if not isinstance(embeddings, list) or len(embeddings) != len(batch):
-                got = len(embeddings) if isinstance(embeddings, list) else type(embeddings)
+            data = reply.get("data")
+            if not isinstance(data, list) or len(data) != len(batch):
+                got = len(data) if isinstance(data, list) else type(data)
                 raise EmbedError(
                     f"asked for {len(batch)} embeddings from {model!r}, received {got}"
+                )
+            # LM Studio returns one object per input with its batch index; order
+            # is not guaranteed, so sort before handing rows back to the caller.
+            rows = sorted(
+                (item for item in data if isinstance(item, dict)),
+                key=lambda item: int(item.get("index", 0)),
+            )
+            embeddings = [item.get("embedding") for item in rows]
+            if len(embeddings) != len(batch) or not all(
+                isinstance(row, list) and row for row in embeddings
+            ):
+                raise EmbedError(
+                    f"asked for {len(batch)} embeddings from {model!r}, received malformed rows"
                 )
             return embeddings
         except EmbedUnavailable as exc:
@@ -150,7 +163,7 @@ def embed_texts(
     model: str | None = None,
     base_url: str | None = None,
     timeout: float | None = None,
-    batch_size: int = 64,
+    batch_size: int = 128,
     progress=None,
 ) -> np.ndarray:
     """Embed ``texts`` in order, in batches, and return an (N, dim) float32 array.
@@ -162,7 +175,7 @@ def embed_texts(
     model = model or config["embed_model"]
     base_url = (base_url or config["base_url"]).rstrip("/")
     timeout = timeout or config["request_timeout"]
-    url = f"{base_url}/api/embed"
+    url = f"{base_url}/embeddings"
 
     if not texts:
         return np.zeros((0, 0), dtype=np.float32)
@@ -251,7 +264,7 @@ def build_file(
     out_dir: str | Path | None = None,
     force: bool = False,
     model: str | None = None,
-    batch_size: int = 64,
+    batch_size: int = 128,
     progress=None,
 ) -> tuple[VectorIndex, str]:
     """Build or load one document's vectors.
@@ -305,7 +318,7 @@ def build_all(
     out_dir: str | Path | None = None,
     force: bool = False,
     model: str | None = None,
-    batch_size: int = 64,
+    batch_size: int = 128,
     quiet: bool = False,
 ) -> dict:
     """Every chunk file in the project, skipping the ones already up to date."""
@@ -372,7 +385,7 @@ def build_all(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Embed chunk files with Ollama and cache the vectors."
+        description="Embed chunk files with LM Studio and cache the vectors."
     )
     parser.add_argument("--build", action="store_true", help="build or refresh the vectors")
     parser.add_argument("--force", action="store_true", help="rebuild even if the cache is current")

@@ -119,7 +119,7 @@ export default function Settings() {
         <div>
           <h1>Settings</h1>
           <p>
-            The answer model, retrieval depth and Ollama address. Everything runs on this machine;
+            The answer model, retrieval depth and LM Studio address. Everything runs on this machine;
             nothing is sent to a cloud API. Saved values live in settings.json and are read again
             for every question.
           </p>
@@ -129,10 +129,10 @@ export default function Settings() {
           className="primary"
           onClick={runTest}
           disabled={testing}
-          title="Ask Ollama which models are installed"
+          title="Ask LM Studio which models are available"
         >
           {testing ? <span className="spinner light" /> : <Icon name="settings" size={16} />}
-          {testing ? 'Testing…' : 'Test Ollama'}
+          {testing ? 'Testing…' : 'Test LM Studio'}
         </button>
       </header>
 
@@ -153,16 +153,7 @@ export default function Settings() {
               {test.base_url} · installed: {test.models.length ? test.models.join(', ') : 'none'}
             </span>
           )}
-          {test.missing.length > 0 && (
-            <>
-              <span>Run these in a terminal, then press Test again:</span>
-              <pre>
-                {test.pulls.map((command) => (
-                  <code key={command}>{command}</code>
-                ))}
-              </pre>
-            </>
-          )}
+          {test.hint && <span>{test.hint}</span>}
         </div>
       )}
 
@@ -180,7 +171,7 @@ export default function Settings() {
               onChange={(event) => update('answer_model', event.target.value)}
               spellCheck={false}
             />
-            <small>The installed default is qwen3.5:4b. A different tag must be pulled first.</small>
+            <small>The installed default is qwen3.5-4b. The id must match the model list in LM Studio, and a different model must be downloaded first.</small>
           </label>
         </section>
 
@@ -228,7 +219,7 @@ export default function Settings() {
 
         <section className="docsection">
           <div className="docsectionhead">
-            <h2>Ollama</h2>
+            <h2>LM Studio</h2>
             <span>the local server both models use</span>
           </div>
           <label className="field">
@@ -239,7 +230,7 @@ export default function Settings() {
               onChange={(event) => update('base_url', event.target.value)}
               spellCheck={false}
             />
-            <small>Default http://127.0.0.1:11434. Changing this does not copy any model.</small>
+            <small>Default http://127.0.0.1:1234/v1. Start the server from Developer -&gt; Local Server. Changing this does not copy any model.</small>
           </label>
           <label className="field">
             <span>Embedding model (read-only)</span>

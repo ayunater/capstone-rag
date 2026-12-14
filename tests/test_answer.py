@@ -7,7 +7,7 @@ from unittest import mock
 
 import numpy as np
 
-from src import ollama, settings
+from src import llm, settings
 from src.answer import (
     NOT_FOUND,
     ask,
@@ -51,7 +51,7 @@ class AnswerTest(unittest.TestCase):
 
     def test_answer_keeps_the_reply_and_maps_citations_to_pages(self) -> None:
         with mock.patch(
-            "src.answer.ollama.chat",
+            "src.answer.llm.chat",
             return_value="A process is a running program [1].",
         ):
             answer = ask("What is a process?", hits=HITS)
@@ -60,11 +60,11 @@ class AnswerTest(unittest.TestCase):
         self.assertFalse(answer.refused)
         self.assertEqual([source.marker for source in answer.sources], [1, 2])
         self.assertEqual([source.page for source in answer.sources], [10, 1])
-        self.assertEqual(answer.model, "qwen3.5:4b")
+        self.assertEqual(answer.model, settings.DEFAULTS["answer_model"])
 
     def test_refusal_is_normalised_to_one_string(self) -> None:
         with mock.patch(
-            "src.answer.ollama.chat",
+            "src.answer.llm.chat",
             return_value="Not in the documents. The sources do not mention it.",
         ):
             answer = ask("What is the capital of France?", hits=HITS)
@@ -73,7 +73,7 @@ class AnswerTest(unittest.TestCase):
         self.assertTrue(answer.refused)
 
     def test_no_sources_means_no_model_call(self) -> None:
-        with mock.patch("src.answer.ollama.chat") as chat:
+        with mock.patch("src.answer.llm.chat") as chat:
             answer = ask("Anything?", hits=[])
 
         chat.assert_not_called()
@@ -82,9 +82,9 @@ class AnswerTest(unittest.TestCase):
 
     def test_a_model_failure_is_not_hidden(self) -> None:
         with mock.patch(
-            "src.answer.ollama.chat", side_effect=ollama.OllamaError("server down")
+            "src.answer.llm.chat", side_effect=llm.LLMError("server down")
         ):
-            with self.assertRaises(ollama.OllamaError):
+            with self.assertRaises(llm.LLMError):
                 ask("What is a process?", hits=HITS)
 
     def test_sources_are_truncated_per_page(self) -> None:
@@ -101,7 +101,7 @@ class AnswerTest(unittest.TestCase):
 
     def test_normal_mode_keeps_five_sources(self) -> None:
         with mock.patch("src.answer.search_pages", return_value=HITS) as search:
-            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+            with mock.patch("src.answer.llm.chat", return_value="x [1]"):
                 ask("What is a process?")
 
         self.assertEqual(search.call_args.kwargs["k"], 5)
@@ -110,14 +110,14 @@ class AnswerTest(unittest.TestCase):
         with mock.patch(
             "src.answer.settings.load", return_value={**settings.DEFAULTS, "top_k": 3}
         ), mock.patch("src.answer.search_pages", return_value=HITS) as search:
-            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+            with mock.patch("src.answer.llm.chat", return_value="x [1]"):
                 ask("What is a process?")
 
         self.assertEqual(search.call_args.kwargs["k"], 3)
 
     def test_detailed_mode_retrieves_six_sources_and_a_wider_context(self) -> None:
         with mock.patch("src.answer.search_pages", return_value=HITS) as search:
-            with mock.patch("src.answer.ollama.chat", return_value="x [1]") as chat:
+            with mock.patch("src.answer.llm.chat", return_value="x [1]") as chat:
                 ask("What is a process?", detailed=True)
 
         self.assertEqual(search.call_args.kwargs["k"], 6)
@@ -138,7 +138,7 @@ class AnswerTest(unittest.TestCase):
 
     def test_an_explicit_k_wins_over_the_detailed_default(self) -> None:
         with mock.patch("src.answer.search_pages", return_value=HITS) as search:
-            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+            with mock.patch("src.answer.llm.chat", return_value="x [1]"):
                 ask("q", k=3, detailed=True)
 
         self.assertEqual(search.call_args.kwargs["k"], 3)
@@ -165,7 +165,7 @@ class AnswerTest(unittest.TestCase):
         )
 
         with mock.patch("src.search.embed_texts", return_value=np.array([[0.0, 1.0]])):
-            with mock.patch("src.answer.ollama.chat", return_value="x [1]") as chat:
+            with mock.patch("src.answer.llm.chat", return_value="x [1]") as chat:
                 answer = ask("q", index=index)
 
         prompt = chat.call_args.args[0][1]["content"]
@@ -207,7 +207,7 @@ class AnswerTest(unittest.TestCase):
 
     def test_ask_passes_the_document_scope_and_the_retrieval_query(self) -> None:
         with mock.patch("src.answer.search_pages", return_value=HITS) as search:
-            with mock.patch("src.answer.ollama.chat", return_value="x [1]"):
+            with mock.patch("src.answer.llm.chat", return_value="x [1]"):
                 ask(
                     "what about blocked?",
                     retrieval="what states can a process be in? what about blocked?",
@@ -221,32 +221,32 @@ class AnswerTest(unittest.TestCase):
         pieces: list[str] = []
 
         with mock.patch(
-            "src.answer.ollama.chat_stream",
+            "src.answer.llm.chat_stream",
             return_value=iter(["A process ", "is a running ", "program [1]."]),
         ) as stream:
             answer = ask("q", hits=HITS, on_text=pieces.append)
 
         self.assertEqual(pieces, ["A process ", "is a running ", "program [1]."])
         self.assertEqual(answer.text, "A process is a running program [1].")
-        self.assertEqual(stream.call_args.kwargs["model"], "qwen3.5:4b")
+        self.assertEqual(stream.call_args.kwargs["model"], settings.DEFAULTS["answer_model"])
 
     def test_streaming_does_not_use_the_blocking_call(self) -> None:
-        with mock.patch("src.answer.ollama.chat_stream", return_value=iter(["x [1]"])):
-            with mock.patch("src.answer.ollama.chat") as blocking:
+        with mock.patch("src.answer.llm.chat_stream", return_value=iter(["x [1]"])):
+            with mock.patch("src.answer.llm.chat") as blocking:
                 ask("q", hits=HITS, on_text=lambda piece: None)
 
         blocking.assert_not_called()
 
     def test_an_empty_streamed_reply_is_an_error(self) -> None:
-        with mock.patch("src.answer.ollama.chat_stream", return_value=iter([])):
-            with self.assertRaises(ollama.OllamaError):
+        with mock.patch("src.answer.llm.chat_stream", return_value=iter([])):
+            with self.assertRaises(llm.LLMError):
                 ask("q", hits=HITS, on_text=lambda piece: None)
 
     # -- citation and refusal correctness --------------------------------
 
     def test_a_real_answer_that_mentions_the_phrase_is_not_a_refusal(self) -> None:
         with mock.patch(
-            "src.answer.ollama.chat",
+            "src.answer.llm.chat",
             return_value="The manual quotes the phrase 'not in the documents' [1].",
         ):
             answer = ask("q", hits=HITS)
@@ -256,7 +256,7 @@ class AnswerTest(unittest.TestCase):
 
     def test_out_of_range_markers_are_dropped_from_the_text(self) -> None:
         with mock.patch(
-            "src.answer.ollama.chat", return_value="A [1], B [7], C [9]."
+            "src.answer.llm.chat", return_value="A [1], B [7], C [9]."
         ):
             answer = ask("q", hits=HITS)  # only two sources
 
@@ -264,7 +264,7 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual([source.cited for source in answer.sources], [True, False])
 
     def test_an_uncited_answer_keeps_its_sources_but_marks_them(self) -> None:
-        with mock.patch("src.answer.ollama.chat", return_value="No marker at all."):
+        with mock.patch("src.answer.llm.chat", return_value="No marker at all."):
             answer = ask("q", hits=HITS)
 
         self.assertEqual(answer.cited_sources, [])

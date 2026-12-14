@@ -30,7 +30,7 @@ from src.embed import (
     query_prefix,
     read_chunks,
 )
-from src.ollama import OllamaError
+from src.llm import LLMError
 
 # Hybrid ranking constants. The pool is 50 pages per list because the fusion
 # only needs enough candidates to let a page that one ranker missed into the
@@ -426,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     question = " ".join(args.question)
     try:
         hits = search(question, k=args.k, doc_id=args.doc)
-    except (SearchError, OllamaError) as exc:
+    except (SearchError, LLMError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

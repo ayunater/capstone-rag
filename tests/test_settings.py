@@ -27,10 +27,10 @@ class SettingsTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_defaults_apply_when_no_file_exists(self) -> None:
-        self.assertEqual(settings.get("embed_model"), "nomic-embed-text")
-        self.assertEqual(settings.get("base_url"), "http://127.0.0.1:11434")
+        self.assertEqual(settings.get("embed_model"), "text-embedding-nomic-embed-text-v1.5")
+        self.assertEqual(settings.get("base_url"), "http://127.0.0.1:1234/v1")
         self.assertEqual(settings.get("top_k"), 5)
-        self.assertEqual(settings.get("answer_model"), "qwen3.5:4b")
+        self.assertEqual(settings.get("answer_model"), "qwen3.5-4b")
 
     def test_save_round_trips_and_leaves_no_temp_file(self) -> None:
         settings.save({"answer_model": "qwen3-vl:4b", "top_k": 3})

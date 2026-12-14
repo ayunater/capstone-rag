@@ -43,3 +43,12 @@ Retrieval: top 5 pages, hybrid (BM25 + cosine). 29 questions: 24 answerable, 5 r
 | q27: What is the maximum clock frequency of the STM32F103? | refusal | — | — | yes | 3898 |
 | q28: How does the self-attention mechanism in a transformer work? | refusal | — | — | yes | 3360 |
 | q29: What are the physical dimensions of the ESP32-WROOM-32 module? | refusal | — | — | yes | 4373 |
+
+## Re-run after the LM Studio switch (2 Jan)
+
+The corpus was re-embedded with `text-embedding-nomic-embed-text-v1.5` through LM Studio, so the
+retrieval table above (recorded under Ollama) no longer describes the shipped vectors. The
+retrieval-only run on the same 29 questions gives **24/24 expected pages inside top 5, 12/24 at
+rank 1, MRR 0.69**. Hit@1 by tag: compare 1/4, definition 4/7, figure 0/3, mechanism 3/4,
+procedure 3/3, table 1/3. The answer-dependent columns were not re-run, so the citation and
+refusal figures above remain the frozen Ollama pass, not a claim about the new backend.

@@ -8,10 +8,11 @@ import PagePane from './components/PagePane'
 import Documents from './components/Documents'
 import Settings from './components/Settings'
 import SetupCheck from './components/SetupCheck'
-import Placeholder from './components/Placeholder'
+import History from './components/History'
+import { clearHistory, loadHistory, removeConversation, saveConversation } from './history'
 import { applyTheme, loadTheme, nextTheme } from './theme'
 
-const IDLE = { text: 'Ready.', hint: 'on-device · Ollama', tone: 'idle' }
+const IDLE = { text: 'Ready.', hint: 'on-device · LM Studio', tone: 'idle' }
 
 function hintFor(scope) {
   return scope ? `scope · ${scope}` : 'all documents'
@@ -67,6 +68,7 @@ export default function App() {
   const [theme, setTheme] = useState(loadTheme)
   const [setup, setSetup] = useState(null)
   const [checkingSetup, setCheckingSetup] = useState(false)
+  const [history, setHistory] = useState(loadHistory)
 
   const session = useRef(newSessionId())
   const startedAt = useRef(0)
@@ -107,7 +109,7 @@ export default function App() {
     return () => clearInterval(timer)
   }, [busy])
 
-  // First-run check, once per window. The index is readable without Ollama, so
+  // First-run check, once per window. The index is readable without LM Studio, so
   // a failure does not block the app; it is reported above the question box.
   const checkSetup = useCallback(async () => {
     setCheckingSetup(true)
@@ -118,7 +120,7 @@ export default function App() {
         ok: false,
         message: `the setup check failed: ${String(error.message || error)}`,
         missing: [],
-        pulls: [],
+        hint: '',
       })
     } finally {
       setCheckingSetup(false)
@@ -128,6 +130,14 @@ export default function App() {
   useEffect(() => {
     checkSetup()
   }, [checkSetup])
+
+  // Save the conversation whenever an answer lands. The entry id is the
+  // session id, so three turns replace one row instead of adding three.
+  useEffect(() => {
+    const last = turns[turns.length - 1]
+    if (busy || !last || last.streaming || last.error || !last.text) return
+    setHistory(saveConversation({ id: session.current, scope, turns }))
+  }, [busy, turns, scope])
 
   useEffect(() => {
     if (route !== 'ask' || !stick.current) return
@@ -313,6 +323,38 @@ export default function App() {
     setRoute('ask')
   }
 
+  // Opening a saved conversation keeps its session id, so a follow-up can
+  // reuse the context the server still holds; if the API has restarted, the
+  // same id simply starts a fresh server-side session.
+  const openHistory = (entry) => {
+    if (busy) return
+    session.current = entry.id || newSessionId()
+    setTurns(
+      entry.turns.map((turn, index) => ({
+        ...turn,
+        id: `${entry.id}-${index}`,
+        streaming: false,
+      })),
+    )
+    setScope(entry.scope || '')
+    const cited = entry.turns.flatMap((turn) => turn.sources).find((source) => source.cited)
+    setPage(cited ? { doc: cited.doc_id, page: cited.page } : null)
+    setRoute('ask')
+    stick.current = true
+    setStatus({
+      text: 'Reopened a saved conversation.',
+      hint: hintFor(entry.scope),
+      tone: 'ok',
+    })
+  }
+
+  const deleteHistory = (entry) => setHistory(removeConversation(entry.id))
+
+  const wipeHistory = () => {
+    if (!window.confirm('Delete every saved conversation?')) return
+    setHistory(clearHistory())
+  }
+
   // -- uploading a PDF -----------------------------------------------------
 
   const addPdf = useCallback(
@@ -456,16 +498,12 @@ export default function App() {
           )}
 
           {route === 'history' && (
-            <Placeholder title="History" week="week 4">
-              <p>
-                Conversations are not saved yet. <strong>Clear</strong> starts a new session and
-                drops the follow-up context, the same as the terminal's <code>/exit</code>.
-              </p>
-              <p className="muted">
-                Saved conversations and reopening an old one land with the Documents and Settings
-                pages in week 4.
-              </p>
-            </Placeholder>
+            <History
+              items={history}
+              onOpen={openHistory}
+              onDelete={deleteHistory}
+              onClear={wipeHistory}
+            />
           )}
 
           {route === 'settings' && <Settings />}

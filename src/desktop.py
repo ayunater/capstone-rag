@@ -5,7 +5,7 @@
     python -m src.desktop --port 8765
 
 The window is a browser view over ``127.0.0.1``. Python still owns retrieval,
-Ollama and page rendering; the React build only calls the loopback API, so
+LM Studio and page rendering; the React build only calls the loopback API, so
 there is no second pipeline and no Node runtime in the packaged app.
 
 Why a local server and not ``file://``: the build loads ES modules, which

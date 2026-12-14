@@ -2,8 +2,9 @@
 
 Capstone: a desktop multimodal RAG assistant for technical PDFs. Ask a question, get an
 answer grounded in your own documents, with the document and page cited, and the cited
-page image shown beside the answer. Text retrieval comes first; a page-image retriever
-(ColSmol) is added in January so tables and diagrams can be found too.
+page image shown beside the answer. Text retrieval comes first; a cited page is rendered on demand so a diagram can be read
+beside the answer. A second, page-image retriever (ColSmol) was cut from scope at the end of
+week 4; the reason is in the known limits.
 
 Everything below is implemented, run on real files, and committed.
 
@@ -20,7 +21,7 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | --- | --- | --- |
 | Load | PyMuPDF reads each page, keeps page number, size, image count | done |
 | Chunk | cuts text into 800-char pieces that never cross a page | done |
-| Embed | `nomic-embed-text` via Ollama, 768-dim, with the model's task prefixes, cached on disk | done |
+| Embed | `text-embedding-nomic-embed-text-v1.5` via LM Studio, 768-dim, with the model's task prefixes, cached on disk | done |
 | Retrieve | top-k by cosine similarity over chunks, then expand the winning chunks to whole pages | done |
 | Answer | 4B model writes the reply from the retrieved pages, cites pages | done |
 
@@ -31,8 +32,10 @@ pywebview in a WebView2 window (`src/desktop.py`): nav, greeting with real quest
 sheet, streamed chat, source rows with page pills, a cited-page pane and its enlarged viewer.
 From 28 Dec the plus in the nav and the Documents page add a PDF through `POST /api/upload`;
 the upload is saved under `index/uploads`, embedded on this machine and listed beside the
-bundled demo library rather than replacing it. History, the clean-machine install and
-ColSmol land in the weeks that follow.
+bundled demo library rather than replacing it. History became a real page on 31 Dec; the clean-machine install is next. On 2 Jan the
+model backend moved from Ollama to LM Studio and the corpus was re-embedded; LM Studio serves an
+OpenAI-compatible API on the same machine. ColSmol was cut from scope at the end of week 4 and is
+recorded as a known limit, not as pending work.
 
 ## 2. What is built
 
@@ -44,25 +47,25 @@ ColSmol land in the weeks that follow.
 | `src/paths.py` | 157 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/logs.py` | 103 | one rotating log file and hooks for uncaught exceptions; the folder opens from Settings |
-| `src/embed.py` | 398 | chunks → 768-d vectors through Ollama with the model's task prefixes, cached by chunk hash, model and prefix |
-| `src/ollama.py` | 188 | one HTTP client for embedding and chat; maps transport drops to a retryable error; streams chat tokens when asked; lists installed models for the Settings test |
+| `src/embed.py` | 411 | chunks to 768-d vectors through LM Studio with the model's task prefixes, cached by chunk hash, model and prefix |
+| `src/llm.py` | 217 | one OpenAI-compatible client for LM Studio: model list, chat and SSE streaming with thinking off by default; transport drops become a retryable error |
 | `src/search.py` | 442 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
 | `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
 | `src/answer.py` | 409 | retrieved pages → numbered prompt → answer with cited pages; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
-| `src/chat.py` | 189 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
+| `src/chat.py` | 197 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 894 | the window's seam: health with an app marker and version, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
+| `src/server.py` | 899 | the window's seam: health with an app marker and version, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON, `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
 | `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
-| `web/` | 4,222 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, Documents page split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), placeholder History, first-run Ollama banner; black and white terminal themes |
+| `web/` | 3,896 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]`, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), first-run LM Studio banner; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
-| `tests/` | 14 test files | 199 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering and the loopback API, including upload, removal, the first-run setup probe, settings validation and log setup |
+| `tests/` | 15 test files | 209 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering, the LM Studio transport and the loopback API, including upload, removal, the first-run setup probe, settings validation and log setup |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
 | `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
-| `scripts/setup-vision.bat` | 60 | one-time January install: CPU torch, Sentence Transformers, ColSmol-500M/256M prefetch, smoke test |
+| `scripts/setup-vision.bat` | 60 | unused after the ColSmol cut; kept so the decision can be revisited |
 | `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 selected pages (1,706 with text),
@@ -135,7 +138,7 @@ the prompt" is not a guarantee an evaluation can score.
 **j. Embeddings are built locally and only once.**
 5,988 chunks is roughly 5.5 MB of text, about 1.2 million tokens per full rebuild. Sending
 that to a hosted embedding API would be a recurring bill and would move the corpus off the
-machine; local Ollama does it in about three minutes, and the cache means it happens only
+machine; local LM Studio does it in about 100 seconds, and the cache means it happens only
 when the chunker or the model changes. The answer model is local by default for the same
 reason: per question, only the question and five pages (under 20,000 characters) leave the
 program, and they do not leave the machine. The `base_url` setting leaves room for a hosted
@@ -153,7 +156,7 @@ also keeps citations correct: a marker means a whole page, not a fragment of one
 
 **l. Text is embedded with the model's task prefixes, and the cache records which prefix.**
 `nomic-embed-text` is trained with `search_document: ` in front of stored text and
-`search_query: ` in front of a question. Ollama sends text unchanged, so the first build
+`search_query: ` in front of a question. The server sends text unchanged, so the first build
 embedded both sides without the prefixes they expect. `query_prefix()` and
 `document_prefix()` apply them only for that model family, so changing `embed_model` does
 not inherit a prefix the new model never saw. Because the prefix changes the vectors but not
@@ -198,12 +201,14 @@ is cached, scoped and searched exactly like a corpus document. The registry also
 corpus chapter.
 
 **q. The answer streams; the returned object is still the whole answer.**
-A blinking cursor for six seconds looks like a hang. Ollama's `/api/chat` already streams
-one JSON object per line, so the client reads that stream and `ask()` forwards each piece to
-an optional callback; the CLI prints pieces and the session still stores the complete text
-for history and for `/sources`. Non-streaming stays the default when no callback is passed,
-which keeps the tests and the library callers unchanged. Measured: first piece at 2.2 s
-(prompt processing, which streaming cannot shorten), the other 92 pieces over 3.8 s.
+A blinking cursor for twelve seconds looks like a hang. LM Studio streams Server-Sent Events,
+so the client reads `data:` lines and `ask()` forwards each piece to an optional callback; the
+CLI prints pieces and the session still stores the complete text for history and for `/sources`.
+Non-streaming stays the default when no callback is passed, which keeps the tests and the
+library callers unchanged. Measured on LM Studio: first piece at 12.4 s (prompt processing,
+which streaming cannot shorten), the rest of a 662-character answer by 18.5 s. The earlier
+Ollama build was faster (2.2 s first piece, 6.0 s total); the move traded speed for a local
+server that stays up.
 
 **r. Ranking has a lexical half, and a repeated word gates the result set.**
 Cosine finds meaning and ignores words: on the failing process-state question it returned a
@@ -225,11 +230,13 @@ rejections are recorded in `docs/hybrid-ranking.md`.
 figure questions are like that. So the page stage renders each page with PyMuPDF at a fixed
 DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
-figure detector. The renderer landed 19 Dec; the panel that shows these PNGs is week 4, inside
-the chat UI started in week 3. Rendering is one phase of two: the panel consumes these images,
-and ColSmol is the later phase that embeds them as a second retriever (January, week 6). The
-renderer never calls ColSmol and ColSmol never renders, so the panel works before the vision
-stack is installed and the two can be scored separately.
+figure detector. The renderer landed 19 Dec and the pane that shows these PNGs is built. That is the whole
+page-image stage that ships: a page is rendered only when an answer cites it, so a diagram is
+readable beside the text without a second index. The ColSmol page retriever was cut at the end
+of week 4: it needed a separate CPU torch stack, its own embedding pass over 1,706 pages, and a
+second evaluation, which a six-week diploma build cannot carry alongside the desktop app. The
+rendering code and `scripts/setup-vision.bat` stay for a later attempt; nothing at runtime
+depends on them.
 
 **t. The desktop window is a view over the session, not a second pipeline.**
 The front end is React + Vite in `web/`, but it holds no retrieval logic: `src/server.py` wraps
@@ -254,7 +261,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 167 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 209 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -279,20 +286,21 @@ copying its structure would add folders without adding function.
    missed them. Replaced with edge-line detection at a 5% threshold, which catches all four.
 5. **Figure caption labels nearly got deleted** by the furniture filter, because
    "Figure 12." is a short repeated edge line. Added an exception for `Figure N.` / `Table N.`.
-6. **Ollama's GPU runner dropped one batch mid-build.** Its Vulkan backend logged
-   `device lost` and closed the connection; the request returned HTTP 400 after 15 s, and
-   that document wrote nothing (writes are atomic). The rerun used the five finished files
-   and built the remaining three. The client now retries a transport failure three times,
-   then splits a batch the server rejects; batch size was halved to 32 to shorten each GPU
-   burst.
+6. **The local GPU runner dropped one batch mid-build.** On the earlier Ollama build, its
+   Vulkan backend logged `device lost` and closed the connection; the request returned HTTP
+   400 after 15 s, and that document wrote nothing (writes are atomic). The rerun used the
+   five finished files and built the remaining three. The client retries a transport failure
+   three times, then splits a batch the server rejects. Ollama's GPU reliability was the
+   reason for the LM Studio switch; the LM Studio build completed all eight files in one pass
+   at batch 128.
 7. **The batch-split test asserted the wrong contract.** It expected every request after the
    rejected full batch to contain one text, but the implementation halves recursively
    (4 → 2 + 2, then 1 + 1 each). The code was doing the cheaper thing; the assertion was
    wrong. It now pins the real contract: try the full batch, then never send more than half
    the rejected size.
 8. **Setting the answer model broke a settings test.** The test pinned `answer_model` to the
-   empty placeholder from 7 Dec, so choosing `qwen3.5:4b` failed the suite until the expected
-   default was updated. That is the test doing its job: it records a decision, and changing
+   empty placeholder from 7 Dec, so choosing a real answer model failed the suite until the
+   expected default was updated. That is the test doing its job: it records a decision, and changing
    the decision has to be deliberate.
 9. **Chunk-level retrieval lost a list that sat on one page.** "Explain the OSI model with
    all of the steps listed" refused twice. Page 33 of the networking textbook names all
@@ -430,6 +438,8 @@ the repo still records exactly what the index was built from.
 | 28 Dec | second visual pass against the Stratify reference (full-bleed layout, Inter, bento cards, detached composer); fixed the cited-page viewer passing `doc_id` where the pane read `doc`; added `POST /api/upload` and the plus/Documents flow that keeps the demo library beside user PDFs | done, upload embedded and asked in the window; `pane-check.mjs` drives row, `[n]` and enlarged view with no console errors; 171 tests; rebuilt installer's exe uploaded, listed and rendered a PDF in a clean home |
 | 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload → list → remove exercised through the served page; installer not rebuilt after the rename |
 | 30 Dec | **Settings:** replaced the placeholder with a real page — answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **First run:** `GET /api/setup` asks Ollama on launch; when the daemon is down or a model is missing, a banner says so, prints the exact `ollama pull` line and offers Check again, instead of letting the first question fail with an error string. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 199 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer, zoom and first-run screenshots captured with no console errors; the banner was verified by pointing the base URL at a closed port, then the default was restored |
+| 31 Dec | **History:** answers are saved in this browser's `localStorage` as a conversation (question, answer, model, source metadata and thumbnail URLs, no image bytes); the session id is the entry id, so a follow-up replaces its row. The page lists the last 20 with turn and source counts, reopens one with its scope and first cited page, deletes one, or clears the list after a confirm. **Follow-ups:** the rewrite now also requires a question of eight words or fewer, so a long new question that opens with "that" or "so" is no longer prepended with the previous one. **Scope:** ColSmol was cut from the plan and the docs now say so | done, 201 tests; a live answer was saved, survived a reload, reopened with its question and source count, and deleted; no console errors |
+| 2 Jan | **Backend:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the new 1024-px render became the 512-px tile, `.ico`, favicon and theme mark. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs` and the history reload check passed; first-run banner checked against a closed port; 209 tests | done, 209 tests; screenshots Settings, answer, empty, first-run and History regenerated; the LM Studio build is slower than Ollama but stayed up |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
@@ -442,12 +452,14 @@ the before-and-after numbers can be watched in the window as well as the termina
 
 - Retrieval has only been measured on 29 questions with hand-checked pages (24 answerable,
   5 absent-topic). The full set is now in the prompt (24/24 inside top 5), but another page was
-  ranked first in 13 of 24 cases, so Hit@1 is 46% and MRR 0.69. Those questions were written by
+  ranked first in 12 of 24 cases, so Hit@1 is 50% and MRR 0.69. Those questions were written by
   the author after reading the corpus, so this is a baseline, not a blind benchmark; an
   independent tagger is still the missing measurement. Five refusals is better than two but
   still small, and q08's OSI answer is reconstructed from p33 prose because the complete stack
   exists only in the p32 figure. One answered question was wrong on the right page (q16, see
-  finding 14), so citation accuracy alone does not certify an answer.
+  finding 14), so citation accuracy alone does not certify an answer. ColSmol was cut: diagrams
+  are readable through the rendered page pane, but they cannot be retrieved by their picture,
+  so a question that describes only a figure must still name its topic in words.
 - Ranking is sensitive to wording, and "diagram" used to be the strongest single offender.
   The hybrid ranker (BM25 + cosine, repeated-term gate) fixes the original question: p6 moves
   from rank 30 to 3 and `liec-digital` p349 disappears, so the blocked-state definition is in
@@ -461,31 +473,34 @@ the before-and-after numbers can be watched in the window as well as the termina
   the answer but cannot fix retrieval on its own.
 - Importing a user PDF is synchronous. A few pages take seconds; a 500-page text PDF takes
   minutes. The window shows an "Indexing…" state and refuses a second upload while one runs,
-  but there is no percentage and no cancel, and a failure is reported only at the end. Removing
-  an upload is still `python -m src.library remove`; the Documents page has no delete button
-  yet. Scanned PDFs are still refused rather than OCR'd.
+  but there is no percentage and no cancel, and a failure is reported only at the end. An
+  uploaded PDF can be removed from the Documents page; the demo library is refused. Scanned
+  PDFs are still refused rather than OCR'd.
 - Answer quality is not measured either. Nine questions have been run end to end: seven
   answered with citations, one refused, one answered confidently about the wrong document
   (the typo/diagram case above). There is no hallucination rate yet, and a 4B model can
   misread a source or write a wrong page number in prose; the citation list itself comes
   from retrieval, not from the generated text.
+- History is per-browser `localStorage`, capped at 20 conversations; clearing site data
+  removes it, and it is not shared between machines or browsers.
 - Answers use five pages in an 8k context, each capped at 4,000 characters by default;
   `--detailed` raises that to six pages, 6,000 characters and 16k on request. A question
   that needs a long comparison across documents may still lose the part that did not fit,
   and a page longer than the cap is cut.
-- Embedding was built with Ollama on the Vulkan GPU. A CPU-only machine should work through
-  the same HTTP API but has not been timed here; retries cover transport drops, not a GPU
-  driver that keeps crashing.
-- The vector cache is tied to `nomic-embed-text`, its task prefix and the chunk file. Changing
-  any of them rebuilds all 5,988 vectors, 165 s on this machine.
+- Embedding was built with LM Studio on the Intel Arc 140V GPU. A CPU-only machine should work
+  through the same HTTP API but has not been timed here; retries cover transport drops, not a
+  GPU driver that keeps crashing.
+- The vector cache is tied to `text-embedding-nomic-embed-text-v1.5`, its task prefix and the
+  chunk file. Changing any of them rebuilds all 5,988 vectors, 99.5 s on this machine.
 - Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
   split table pages at register headings instead of by size.
-- Vector diagrams (pinouts, block diagrams) contribute no text; they need the page-image
-  retriever in January. Two or three figure questions are held back for exactly that.
+- Vector diagrams (pinouts, block diagrams) contribute no text. The rendered cited-page pane
+  lets a reader see them, but they cannot be found from a description of the picture alone; a
+  question must name the topic in words. ColSmol was cut, so this is a limit, not pending work.
 - Scope is text-layer PDFs. A scanned PDF is detected (`has_text_layer`, `empty_pages`) and
   reported, but yields no text chunks; OCR is deliberately out of scope. The corpus build
-  names the empty pages and skips a document with zero chunks. Page-image retrieval can
-  locate a scanned page, but it cannot produce a quoted text answer from it.
+  names the empty pages and skips a document with zero chunks. Rendering can show a scanned
+  page once someone cites it, but no text answer can be quoted from it.
 - Headers that vary slightly in wording per page can survive the filter. It is a heuristic,
   not OCR-grade layout analysis.
 - The macOS and Linux path branches are written and unit-tested by faking `sys.platform`,
@@ -502,7 +517,7 @@ answer from three pages instead of 600.
 **Why run the models locally instead of calling an API?**
 Embedding the corpus is 5,988 chunks, about 1.2 million tokens per rebuild. A hosted
 embedding API would charge for that every time the chunker changes and would mean sending
-the corpus out. Local Ollama does it in about three minutes, once, and caches the result.
+the corpus out. Local LM Studio does it in about 100 seconds, once, and caches the result.
 Per question, only the question and five retrieved chunks are sent to the answer model, and
 by default those stay on the machine too. A hosted endpoint is still possible through
 `base_url`, as an option rather than a dependency.
@@ -581,13 +596,14 @@ are reused only while they are still correct.
 **What happens if the embedding server dies halfway?**
 Each batch is retried, then split; finished files are already on disk and every file is
 written atomically, so a rerun resumes instead of starting over. That is not theoretical:
-it happened on the first full build when Ollama's GPU runner dropped.
+it happened on the first full build of the earlier Ollama backend, when its GPU runner dropped.
 
 ## 10. How it was built
 
-Python 3.14, PyMuPDF, no ML dependencies yet (the text embedder is called over Ollama's
-HTTP API, so torch is not needed until the page retriever). Code written with an AI coding
+Python 3.14, PyMuPDF, and no local ML runtime (both models are called over LM Studio's
+OpenAI-compatible HTTP API, so torch is not imported by the app; the page-retriever scripts
+that would need it are outside the runtime). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search, page expansion and answer prompt are covered by 66
+paths, settings, vector cache, search, page expansion and answer prompt are covered by 209
 automated tests (standard-library `unittest`).

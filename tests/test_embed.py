@@ -1,6 +1,6 @@
 """The point of the vector cache is that a second run does not call the model.
 
-These tests fake the model call, so they run without Ollama and still prove the
+These tests fake the model call, so they run without LM Studio and still prove the
 cache decision: same chunks + same model -> load; either changes -> rebuild.
 """
 
@@ -14,7 +14,7 @@ from unittest import mock
 
 import numpy as np
 
-from src import embed
+from src import embed, settings
 
 
 def write_chunks(path: Path, records: list[dict]) -> Path:
@@ -52,7 +52,7 @@ class EmbedCacheTest(unittest.TestCase):
         self.assertEqual(model.call_count, 1)  # the whole point
         self.assertEqual(first.chunk_ids, ["doc:1:1", "doc:1:2"])
         self.assertEqual(second.vectors.shape, (2, 4))
-        self.assertEqual(second.model, "nomic-embed-text")
+        self.assertEqual(second.model, settings.DEFAULTS["embed_model"])
 
     def test_changing_the_model_invalidates_the_cache(self) -> None:
         with mock.patch("src.embed.embed_texts", side_effect=fake_embed) as model:
@@ -195,7 +195,7 @@ class EmbedCacheTest(unittest.TestCase):
             calls["count"] += 1
             if calls["count"] < 3:
                 raise embed.EmbedUnavailable("device lost")
-            return {"embeddings": [[0.5, 0.5] for _ in payload["input"]]}
+            return {"data": [{"index": i, "embedding": [0.5, 0.5]} for i, _ in enumerate(payload["input"])]}
 
         with mock.patch("src.embed._post_json", side_effect=flaky):
             with mock.patch("src.embed.time.sleep"):
@@ -211,7 +211,7 @@ class EmbedCacheTest(unittest.TestCase):
             sizes.append(len(payload["input"]))
             if len(payload["input"]) > 1:
                 raise embed.EmbedError("input too large")
-            return {"embeddings": [[1.0, 2.0]]}
+            return {"data": [{"index": 0, "embedding": [1.0, 2.0]}]}
 
         with mock.patch("src.embed._post_json", side_effect=picky):
             vectors = embed.embed_texts(["a", "b", "c", "d"], model="m", batch_size=4)

@@ -24,8 +24,8 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from src import ollama, settings
-from src.ollama import OllamaError
+from src import llm, settings
+from src.llm import LLMError
 from src.pageimage import PageImageError, render_sources
 from src.search import (
     SearchError,
@@ -236,15 +236,15 @@ def _reply_text(
 ) -> str:
     """One model call, non-streaming by default, streamed when a sink is given."""
     if on_text is None:
-        return ollama.chat(messages, **kwargs)
+        return llm.chat(messages, **kwargs)
 
     pieces: list[str] = []
-    for piece in ollama.chat_stream(messages, **kwargs):
+    for piece in llm.chat_stream(messages, **kwargs):
         pieces.append(piece)
         on_text(piece)
     text = "".join(pieces).strip()
     if not text:
-        raise OllamaError(f"{kwargs.get('model')!r} returned an empty reply")
+        raise LLMError(f"{kwargs.get('model')!r} returned an empty reply")
     return text
 
 
@@ -378,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             on_text=show,
             hybrid=not args.no_hybrid,
         )
-    except (SearchError, OllamaError) as exc:
+    except (SearchError, LLMError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

@@ -34,11 +34,11 @@ load_dotenv(paths.project_root() / ".env", override=False)
 
 # Every key the app understands, with the value used before the user chooses.
 DEFAULTS: dict[str, Any] = {
-    "provider": "ollama",
-    "base_url": "http://127.0.0.1:11434",
-    "embed_model": "nomic-embed-text",
-    # The 4B vision model installed locally; also used text-only for answers.
-    "answer_model": "qwen3.5:4b",
+    "provider": "lmstudio",
+    "base_url": "http://127.0.0.1:1234/v1",
+    "embed_model": "text-embedding-nomic-embed-text-v1.5",
+    # The imported 4.2B Qwen3.5 GGUF, as LM Studio lists it.
+    "answer_model": "qwen3.5-4b",
     "top_k": 5,
     # Cosine + BM25 fusion with the repeated-term gate (docs/hybrid-ranking.md).
     # `--no-hybrid` or CAPSTONE_RAG_HYBRID=0 restores the cosine-only ranking.

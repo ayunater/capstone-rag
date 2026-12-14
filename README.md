@@ -2,12 +2,12 @@
 
 Ask a question — or a follow-up — and get an answer grounded in your own PDFs, with the
 cited page shown next to it. Chat with all documents or one PDF, and add your own file.
-Text retrieval first, then page images in two phases: render a cited page to PNG (built),
-then embed those renders with ColSmol as a second retriever (January).
+Text retrieval first, then the cited page rendered to PNG on demand. A page-image retriever
+was cut from scope; the rendered pane is the shipped image stage.
 
 **Scope:** PDFs with a text layer. A scanned or image-only PDF is detected and reported, but
-it contributes no searchable text; OCR is out of scope. The page-image retriever finds pages,
-it does not read them. `python -m src.corpus --build` names pages with no text and skips
+it contributes no searchable text; OCR is out of scope. The page image is for reading a cited
+page, not a second retriever. `python -m src.corpus --build` names pages with no text and skips
 writing a chunk file when a document has none.
 
 ## Stack
@@ -15,11 +15,11 @@ writing a chunk file when a document has none.
 | Piece | Choice |
 | --- | --- |
 | PDF parsing | PyMuPDF 2.2 (includes layout/table helpers via `pymupdf_layout`) |
-| Embeddings | `nomic-embed-text` through Ollama's HTTP API, 768 dimensions |
+| Embeddings | `text-embedding-nomic-embed-text-v1.5` through LM Studio's OpenAI-compatible API, 768 dimensions |
 | Vectors | NumPy arrays in `index/vectors/*.npz` |
 | Search | cosine similarity over one NumPy matrix; no vector database |
 | Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
-| Answer model | `qwen3.5:4b` through the same local Ollama server; an API endpoint is a possible override, not a requirement |
+| Answer model | `qwen3.5-4b` through the same local LM Studio server; an API endpoint is a possible override, not a requirement |
 | UI | React 19 + Vite 8 in a pywebview window (Edge WebView2); CSS owns the layout, Python serves the API |
 
 ## Setup
@@ -40,17 +40,18 @@ npm run build
 Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` wheels.
 Node is needed only to build the front end; the packaged app runs on Python plus WebView2.
 
-**Models.** Ollama must be running, with both models pulled:
+**Models.** LM Studio must be running with its local server started (Developer ? Local Server,
+usually port 1234), and both models downloaded:
 
-```bash
-ollama pull nomic-embed-text
-ollama pull qwen3.5:4b
-```
+- `text-embedding-nomic-embed-text-v1.5` for embeddings
+- `qwen3.5-4b` for answers
 
-The window checks this on launch with `GET /api/setup` and, if the daemon is down or a model is
-missing, shows a banner with the exact `ollama pull` command and a **Check again** button. The
-index and the PDFs still open without Ollama; only the question and answer calls need it. A
-custom base URL or model tag is set on the Settings page or through the environment variables
+LM Studio's OpenAI-compatible API answers on `http://127.0.0.1:1234/v1`; the settings use that
+base URL. There is no `pull` command to copy: the models are downloaded and loaded in LM Studio's
+own interface. The window checks this on launch with `GET /api/setup` and, if the server is down
+or a model is missing, shows a banner naming the missing model and a **Check again** button. The
+index and the PDFs still open without LM Studio; only the question and answer calls need it. A
+custom base URL or model id is set on the Settings page or through the environment variables
 below.
 
 **Desktop window.** `python -m src.desktop` serves `web/dist` on `127.0.0.1:48732` and opens it
@@ -106,7 +107,7 @@ capstone-rag/
     pdfs/              local PDFs (git-ignored, .gitkeep only)
     sources.json       corpus manifest: files and page ranges
   index/               saved indexes and page images (git-ignored)
-  src/                 loader, chunker, corpus, paths, settings, embed, ollama, search, lexical, answer, chat, library, pageimage
+  src/                 loader, chunker, corpus, paths, settings, embed, llm, search, lexical, answer, chat, library, pageimage
   src/server.py        loopback JSON + NDJSON API over ChatSession, and the static host
   src/desktop.py       pywebview window around that server
   web/                 React + Vite front end; web/dist is the committed build
@@ -226,10 +227,10 @@ Two writable locations, for two different reasons:
 
 | Key | Default | Environment override |
 | --- | --- | --- |
-| `provider` | `ollama` | `CAPSTONE_RAG_PROVIDER` |
-| `base_url` | `http://127.0.0.1:11434` | `CAPSTONE_RAG_BASE_URL` |
-| `embed_model` | `nomic-embed-text` | `CAPSTONE_RAG_EMBED_MODEL` |
-| `answer_model` | `qwen3.5:4b` | `CAPSTONE_RAG_ANSWER_MODEL` |
+| `provider` | `lmstudio` | `CAPSTONE_RAG_PROVIDER` |
+| `base_url` | `http://127.0.0.1:1234/v1` | `CAPSTONE_RAG_BASE_URL` |
+| `embed_model` | `text-embedding-nomic-embed-text-v1.5` | `CAPSTONE_RAG_EMBED_MODEL` |
+| `answer_model` | `qwen3.5-4b` | `CAPSTONE_RAG_ANSWER_MODEL` |
 | `top_k` | 5 | `CAPSTONE_RAG_TOP_K` |
 | `hybrid` | true | `CAPSTONE_RAG_HYBRID` |
 | `request_timeout` | 120 s | `CAPSTONE_RAG_REQUEST_TIMEOUT` |
@@ -249,7 +250,7 @@ the form even when the file manager cannot be opened.
 python -m unittest discover -s tests -v
 ```
 
-199 tests, about 23 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+209 tests, about 23 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -260,13 +261,14 @@ python -m unittest discover -s tests -v
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message, hybrid ranking: cosine winner not automatically first, `hybrid=False` reproduces the old order, the repeated-term gate, one hit per page, scoped hybrid search, all-pages fallback |
 | `tests/test_lexical.py` | tokenizer keeps `gpio4`/`0x40014000` and drops stop and instruction words, minimal stemmer plus the words it must not merge, per-page aggregation, BM25 ordering and qtf cap, gate fires only on a repeated content word and never empties the result set |
+| `tests/test_llm.py` | OpenAI `/models` ids, chat payload with thinking off, `think=True` leaving the provider default, empty reply as an error, SSE pieces with reasoning ignored, a 400 not retried and a 500 marked unavailable, a missing server naming LM Studio |
 | `tests/test_answer.py` | prompt numbering and page labels, citation-to-page mapping, out-of-range markers dropped, cited sources flagged, refusal boundary (a quoted phrase is not a refusal), no sources means no model call, model failure surfaced, per-page truncation and centring on the matching chunk, whole-page expansion before prompting, `top_k` in normal mode and six in detailed mode, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the Ollama test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
+| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the LM Studio test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
 
 ## What is verified (and what is not)
 
@@ -274,12 +276,12 @@ python -m unittest discover -s tests -v
 | --- | --- | --- |
 | Loader | 8 corpus PDFs and generated test PDFs; Windows 11, Python 3.14 | real password-protected PDFs; files above 1 GB |
 | Chunker | 5,988 chunks over 1,706 pages (1,712 selected); datasheet page 201 measured | table pages other than the datasheet sample |
-| Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file; the Settings page read the defaults, saved `top_k`/`hybrid`, refused six bad patches (400/409), and the Ollama test found both installed models; a run wrote `logs/app.log`; `GET /api/setup` reported both models installed, and with the base URL pointed at a closed port the banner named the dead URL, offered Check again, and disappeared once the default was restored | macOS/Linux branches (code written, not run); packaged window clicking through the page; a missing model on a clean machine |
-| Embeddings | 5,988 chunks to 768-d vectors; second run cached in 0.0 s | CPU-only build; a different GPU or Ollama version |
-| Search | 29 tagged questions: 24/24 expected pages inside top 5 and 11/24 at rank 1; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
-| Answers | 6 questions end to end on `qwen3.5:4b`: process creation with [1]–[4]; GPIO registers from p30; an off-topic question refused; the same fork question in normal and `--detailed` mode; OSI's seven layers and process execution steps after page expansion | hallucination rate; long answers; other models; page numbers the model writes in prose |
-| Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; streamed first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260×820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (2 cited, 3 marked `retrieved`) in 4.5–5.0 s from Ollama's prompt cache (21.2 s cold, measured in the Qt pass); the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it at natural size with the tall image scrolling (720×1080 in an 820px window, measured `scrollHeight` 1138); `pane-check.mjs` drives all three paths plus the scroll with no console errors; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
+| Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file; the Settings page read the defaults, saved `top_k`/`hybrid`, refused six bad patches (400/409), and the LM Studio test found both models; a run wrote `logs/app.log`; `GET /api/setup` reported both models available, and with the base URL pointed at a closed port the banner named the dead URL, named both models as missing, offered Check again, and disappeared once the default was restored | macOS/Linux branches (code written, not run); packaged window clicking through the page; a missing model on a clean machine |
+| Embeddings | 5,988 chunks to 768-d vectors through LM Studio in 99.5 s; second run cached in 0.0 s | CPU-only build; a different GPU or LM Studio version |
+| Search | 29 tagged questions re-embedded through LM Studio: 24/24 expected pages inside top 5, 12/24 at rank 1, MRR 0.69; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
+| Answers | 6 questions end to end on the previous Ollama build, plus "What is a process?" on LM Studio: five sources, three cited, first streamed piece at 12.4 s of an 18.5 s answer, and a second run at 25.5 s in the window; the LM Studio pass is therefore slower than the 2.2 s first piece measured on Ollama | hallucination rate; long answers; other models; page numbers the model writes in prose |
+| Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; the earlier Ollama build streamed its first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
+| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260?820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (4 cited, one `retrieved`) in 25.5 s on LM Studio, and a 2.2 s first piece was measured on the earlier Ollama build; the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it at natural size with the tall image scrolling (720?1080 in an 820px window, measured `scrollHeight` 1138); `pane-check.mjs` drives all three paths plus the scroll with no console errors; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact | large PDFs (indexing time); password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 | CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
@@ -288,20 +290,20 @@ The last column is the point: the report's limitations section can cite this tab
 
 ## Embeddings (8 Dec)
 
-`src/embed.py` turns chunk files into vectors through Ollama's `/api/embed` and caches them.
+`src/embed.py` turns chunk files into vectors through LM Studio's `/v1/embeddings` and caches them.
 
 ```bash
 python -m src.embed --build
 ```
 
-Measured on this machine (Windows 11, Ollama on Vulkan GPU, `nomic-embed-text`, batch 32):
+Measured on this machine (Windows 11, LM Studio on the Intel Arc 140V GPU, `text-embedding-nomic-embed-text-v1.5`, batch 128):
 
 | Metric | Value |
 | --- | --- |
 | Vectors | 5,988, one per chunk |
 | Dimensions | 768 |
 | Vector files | 8 `.npz`, 18.9 MB |
-| Build time | about 2.7 minutes for the full corpus (165 s for all 5,988 chunks) |
+| Build time | 99.5 s for the full corpus |
 | Second run | 0 built, 8 cached, 0.0 s |
 
 Rules that make the cache trustworthy:
@@ -309,9 +311,9 @@ Rules that make the cache trustworthy:
 - `index/vectors/<sha[:12]>.npz` holds `vectors` (float32, N x 768), `chunk_ids`, `model`, `chunks_sha256`, `doc_prefix` and `built_at`. `chunk_ids` join back to the JSONL; the chunk-file hash, model name and document prefix decide "cached" versus "rebuild".
 - Change the chunker and the chunk file's hash changes, so the vectors rebuild. Change `embed_model` and they rebuild too. Vectors from two different models are never mixed.
 - Writes are atomic (`.tmp.npz`, then replace), so an interrupted build leaves the previous index intact.
-- A batch is retried up to three times on a transport error, then split in half if the server rejects its size. That exists because the first full build lost Ollama's Vulkan runner mid-request (`device lost`): one batch failed, that file was not written, and the rerun resumed from the five cached files.
+- A batch is retried up to three times on a transport error, then split in half if the server rejects its size. That exists because the earlier Ollama build lost its Vulkan runner mid-request (`device lost`): one batch failed, that file was not written, and the rerun resumed from the five cached files. The LM Studio build completed all eight files in one pass.
 
-Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,988 vectors puts OSTEP page 10 first (0.794) and page 1 second - the pages that define the process abstraction.
+Sanity check, not an evaluation: embedding *"What is the difference between a process and a program?"* and ranking all 5,988 vectors puts OSTEP page 10 first (0.824), the next chunk on the same page second, and a thread page third - the pages that define the process abstraction.
 
 ## Search (8 Dec)
 
@@ -460,11 +462,11 @@ from the circuit page and cosine does not weight it.
 
 Two product features became real, both on the same retrieval path:
 
-**Live text.** The answer is streamed, not awaited: `ollama.chat_stream` reads Ollama's
-one-JSON-object-per-line stream, `ask(..., on_text=...)` forwards each piece to a callback,
-and the CLI prints it as it arrives. Measured on "what is a process?": the first piece
-arrives after 2.2 s (prompt processing, which no stream can shorten) and the remaining 92
-pieces follow over 3.8 s, so the wait after that is visible instead of a blinking cursor.
+**Live text.** The answer is streamed, not awaited: `llm.chat_stream` reads LM Studio's
+Server-Sent Events stream, `ask(..., on_text=...)` forwards each piece to a callback, and the
+CLI prints it as it arrives. On LM Studio, "what is a process?" delivered its first piece at
+12.4 s and finished at 18.5 s; prompt processing dominates, and streaming cannot shorten that,
+but the wait after the first piece is visible instead of a blinking cursor.
 Non-streaming remains the default for callers that pass no callback, and the returned
 `Answer.text` is still the complete reply.
 
@@ -592,9 +594,9 @@ one answer path; the window owns no retrieval logic.
 
 ![Documents: upload and remove your own PDF beside the bundled demo library](docs/ui/web-documents-29-dec.png)
 
-![Settings: models, retrieval depth and a live Ollama test](docs/ui/web-settings-29-dec.png)
+![Settings: models, retrieval depth and a live LM Studio test](docs/ui/web-settings-29-dec.png)
 
-![The first-run banner when Ollama cannot be reached, with the base URL and a re-check button](docs/ui/web-first-run-30-dec.png)
+![The first-run banner when LM Studio cannot be reached, with the base URL and a re-check button](docs/ui/web-first-run-02-jan.png)
 
 **Look.** The window is a terminal: JetBrains Mono for text, Space Mono for headings, a deep slate
 ground with one lime accent, 2px panes whose title sits on the top border, a `$` prompt, a block
@@ -655,16 +657,27 @@ corpus is refused.
 switch as `--doc`. Clear starts a new session and returns to the greeting. Enter sends.
 
 **Settings.** A real page now, not a placeholder. It edits the answer model, `top_k` (1-10,
-default 5), hybrid ranking, the Ollama base URL and the request timeout, and shows the embedding
+default 5), hybrid ranking, the LM Studio base URL and the request timeout, and shows the embedding
 model as read-only because changing it would leave every saved vector generated by the old model.
-**Test Ollama** asks `/api/tags` and reports the installed and missing models, with the exact
-`ollama pull` commands when one is absent; a stopped daemon is shown as a message, not a crash.
+**Test LM Studio** asks `/v1/models` and reports the available and missing model ids, with a hint
+to load the missing model; a stopped server is shown as a message, not a crash.
 The page also shows which keys an environment variable currently overrides, so a saved value
 that cannot take effect says so. `POST /api/settings` validates keys, types and ranges, refuses
 the embedding model, saves atomically, and applies to the next question without a restart.
 
-**Nav.** Documents and Settings are real pages. History still opens a short page saying what
-lands there next; a nav that is drawn but dead would be worse.
+**History.** Every answer is saved in this browser's `localStorage` as a conversation: the
+question, the answer text, the model name and the source metadata (marker, document, page,
+cited, score, thumbnail URL). No image bytes are stored, so a saved turn stays a few kilobytes.
+The entry id is the session id, so a follow-up replaces its row instead of adding another. The
+page lists the last 20 conversations with turn and source counts, reopens one into the work
+column with its scope and first cited page, deletes one, or clears the list after a confirm.
+Opening a saved conversation keeps its id, so a follow-up can still use the server's context
+when the API has not restarted. Reloading the page keeps the list; clearing site data removes
+it. Nothing is written to the shared user folder, and uploads are untouched.
+
+![History: the saved conversation, its turn and source counts, and reopen or delete](docs/ui/web-history-31-dec.png)
+
+**Nav.** Documents, History and Settings are real pages; none of the four nav items is a dead end.
 
 **Check and package.** `web/scripts/shot.mjs` screenshots the running window through Edge for
 the visual check (`SHOT_ROUTE=Documents` reaches another page, `SHOT_ZOOM=1` opens the page
@@ -693,14 +706,19 @@ page image. On 28 Dec the plus and the Documents page began adding PDFs through 
 with the eight demo PDFs kept in their own section. On 29 Dec the window was reskinned as
 **pixeloPDF**: a terminal-style black/white UI, cited-first sources, recent questions, a remove
 button, and the loopback API hardened with a Host check and a token. The same week added a
-Settings page with a real Ollama test, a rotating log file, CI for the tests and the web build,
-and a scrollable enlarged page viewer. Next is the rest of week 4 (History) and week 5
-(clean-machine install, installer rebuild, hardware fallback, storage); week 6 hooks in ColSmol
-and settles the composer (`docs/ui-reference.md`).
+Settings page with a live local-model test, a rotating log file, CI for the tests and the web build,
+and a scrollable enlarged page viewer. On 31 Dec History became a real page: answers are saved
+in the browser, a conversation can be reopened with its scope, and the list can be cleared. On
+2 Jan the model backend moved from Ollama to LM Studio after Ollama's GPU runner proved
+unreliable; the corpus was re-embedded, the defaults and the Setup/Settings checks followed, and
+the new icon was rendered. Next is the rest of week 4 (upload progress, a stop button) and week 5
+(clean-machine install, installer rebuild, hardware fallback, storage); week 6 settles the
+composer (`docs/ui-reference.md`).
 
-Page images stay in two phases. **Rendering** is its own phase and is done: it produces the
-PNG the panel shows, and it never calls ColSmol. **ColSmol retrieval** is the phase after the
-panel, in January (week 6): `scripts/setup-vision.bat` installs CPU torch and prefetches
-ColSmol-500M and 256M, and the model embeds those rendered pages so a question can find a
-diagram the text stage cannot. `scripts/smoke_vision.py` checks that one real page encodes on
-this machine. Rendering is the input to that phase, not a substitute for it.
+Page images have one shipped stage: **rendering**, which produces the PNG the panel shows.
+The second stage - **ColSmol retrieval** - was cut at the end of week 4. It needed a separate CPU
+torch stack, its own embedding pass over 1,706 pages, and a second evaluation, which a six-week
+diploma build cannot carry alongside the desktop app. `scripts/setup-vision.bat` and
+`scripts/smoke_vision.py` remain for a later attempt, but nothing at runtime depends on them.
+A question that describes only a figure must still name its topic in words; the rendered pane
+then lets the reader see the diagram.

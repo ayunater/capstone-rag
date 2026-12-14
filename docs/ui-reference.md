@@ -53,11 +53,15 @@ the window, because a 300 px column is a preview, not a reading surface. That is
 the plan calls "page image beside the answer", and it is built: the renderer, the pane, the
 markers and the enlarged view.
 
-## Where the window is now (30 Dec)
+## Where the window is now (2 Jan)
 
 ![First screen: terminal-style greeting, indexed documents and the sample questions](web-empty-29-dec.png)
 
 ![A real answer: cited pages first, retrieved-but-uncited pages marked](web-answer-29-dec.png)
+
+![History: the saved conversation with its turn count, sources and reopen/delete actions](web-history-31-dec.png)
+
+![First run: LM Studio is unreachable, so the banner names the dead URL and offers a re-check](web-first-run-02-jan.png)
 
 ![Documents: upload and remove your own PDF above the bundled demo library](web-documents-29-dec.png)
 
@@ -83,17 +87,18 @@ What the 29 and 30 Dec passes changed:
   one can be run again after a restart.
 - **Uploads.** The Documents page can add and remove a user PDF; removal calls
   `DELETE /api/documents` and leaves the demo library intact.
-- **Name and icon.** The window, installer and exe are `pixeloPDF`; the icon is a lime tile with
-  a dark page, a pixel `P` and a magnifier over the corner, in `assets/` (SVG, PNG tiles and
-  `.ico`). Still a placeholder until the final mark is drawn.
+- **Name and icon.** The window, installer and exe are `pixeloPDF`. The 2 Jan mark is a dark
+  rounded tile with a faint grid, a pixel-art lime `P` built from checkerboard tiles, a white
+  magnifier and a few loose bright pixels, rendered at 1024 px and exported to the 512-px tile,
+  `.ico` and favicon in `assets/` and `web/public/`.
 
 | Reference element | 29 Dec window | Next |
 | --- | --- | --- |
-| Left nav: Home, New Chat, Saved Files, Settings | brand, New chat, Ask, Documents, History, Settings; Documents is a real page, History and Settings are still short placeholders | week 4 fills History and Settings |
+| Left nav: Home, New Chat, Saved Files, Settings | brand, New chat, Ask, Documents, History, Settings; all four are real pages | week 5 adds the installer check; week 6 settles the composer |
 | Greeting with one question | "Ask your PDFs" with a block cursor | — |
 | Suggestion cards with one idea each | three real questions from `data/questions.jsonl`, one per tag; clicking sets that PDF's scope and fills the input | — |
 | Bento of a large card and small cards | Indexed documents card, three suggestion cards and a recent-questions panel | — |
-| Recently viewed files card, with page counts | "Recent questions" from `localStorage`, plus the indexed list in the nav | conversation history |
+| Recently viewed files card, with page counts | "Recent questions" from `localStorage`, plus the indexed list in the nav and a History page that reopens a saved conversation | ? |
 | Every list row carries its state | source rows: marker, document, page pill, `retrieved`/`image` pills, 40×52 thumbnail | — |
 | Tag icons | definition, figure and table icons on the cards | — |
 | Floating composer with scope inside it | detached composer with the scope select inside it | week 6, once typing `@doc` replaces the select |
@@ -105,10 +110,9 @@ pane scrolls a tall page rather than shrinking it, and an upload blocks on embed
 spinner is honest about the wait, but there is no percentage). All three need a HiDPI and a
 large-file check later.
 
-The gap is narrower than it was, but it is still a gap. History and Settings are placeholders,
-there is no conversation history, the composer still uses a select rather than `@doc`, and the
-native WebView2 window has not been captured — the screenshots are the same build in Edge. The
-installer was last built before the pixeloPDF rename and needs one rebuild before it matches the
-new exe name; running it on a clean machine is week 5.
-
-
+The gap is narrower than it was, but it is still a gap. History and Settings are real pages and
+history survives a reload, but the composer still uses a select rather than `@doc`, and the native
+WebView2 window has not been captured ? the screenshots are the same build in Edge. The installer
+was last built before the pixeloPDF rename and needs one rebuild before it matches the new exe
+name; running it on a clean machine is week 5. The ColSmol page retriever is cut, so the rendered
+pane is the shipped page-image feature.

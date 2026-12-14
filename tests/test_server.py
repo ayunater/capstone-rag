@@ -13,7 +13,7 @@ from unittest import mock
 from urllib.parse import quote
 
 from src.answer import Answer, Source
-from src import ollama, settings
+from src import llm, settings
 from src.library import LibraryError
 from src.pageimage import PageImageError, render_page
 from src.server import Api, ApiError, document_overview, serve
@@ -166,11 +166,12 @@ class ServerTest(unittest.TestCase):
         save.assert_not_called()
 
     def test_test_endpoint_reports_installed_and_missing_models(self) -> None:
+        defaults = dict(settings.DEFAULTS)
         with mock.patch(
-            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+            "src.server.settings.load", return_value=defaults
         ), mock.patch(
-            "src.server.ollama.list_models",
-            return_value=["qwen3.5:4b", "nomic-embed-text:latest"],
+            "src.server.llm.list_models",
+            return_value=[defaults["answer_model"], defaults["embed_model"]],
         ):
             _, _, data = self.request("POST", "/api/test", {})
 
@@ -179,38 +180,41 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(payload["missing"], [])
 
         with mock.patch(
-            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
-        ), mock.patch("src.server.ollama.list_models", return_value=["qwen3.5:4b"]):
+            "src.server.settings.load", return_value=defaults
+        ), mock.patch(
+            "src.server.llm.list_models", return_value=[defaults["answer_model"]]
+        ):
             _, _, data = self.request("POST", "/api/test", {})
 
         payload = json.loads(data)
         self.assertFalse(payload["ok"])
-        self.assertEqual(payload["missing"], ["nomic-embed-text"])
-        self.assertIn("ollama pull nomic-embed-text", payload["pulls"])
+        self.assertEqual(payload["missing"], [defaults["embed_model"]])
+        self.assertIn("Download the missing model", payload["hint"])
 
-    def test_test_endpoint_survives_a_stopped_ollama(self) -> None:
+    def test_test_endpoint_survives_a_stopped_lmstudio(self) -> None:
         with mock.patch(
             "src.server.settings.load", return_value=dict(settings.DEFAULTS)
         ), mock.patch(
-            "src.server.ollama.list_models",
-            side_effect=ollama.OllamaUnavailable("cannot reach Ollama"),
+            "src.server.llm.list_models",
+            side_effect=llm.LLMUnavailable("cannot reach LM Studio"),
         ):
             status, _, data = self.request("POST", "/api/test", {})
 
         self.assertEqual(status, 200)
         payload = json.loads(data)
         self.assertFalse(payload["ok"])
-        self.assertIn("cannot reach Ollama", payload["message"])
-        self.assertEqual(len(payload["pulls"]), 2)
+        self.assertIn("cannot reach LM Studio", payload["message"])
+        self.assertIn("Start the LM Studio local server", payload["hint"])
 
     def test_setup_probe_is_a_get_with_no_token(self) -> None:
         # The window asks on launch, before the user has changed anything, so
         # the probe must work as a plain GET; it is read-only and loopback-only.
+        defaults = dict(settings.DEFAULTS)
         with mock.patch(
-            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+            "src.server.settings.load", return_value=defaults
         ), mock.patch(
-            "src.server.ollama.list_models",
-            return_value=["qwen3.5:4b", "nomic-embed-text:latest"],
+            "src.server.llm.list_models",
+            return_value=[defaults["answer_model"], defaults["embed_model"]],
         ):
             status, headers, data = self.request("GET", "/api/setup")
 
@@ -219,14 +223,15 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(payload["ok"])
         self.assertTrue(payload["reachable"])
         self.assertEqual(payload["missing"], [])
-        self.assertEqual(payload["pulls"], [])
+        self.assertEqual(payload["hint"], "LM Studio is ready.")
 
-    def test_setup_probe_reports_a_stopped_ollama(self) -> None:
+    def test_setup_probe_reports_a_stopped_lmstudio(self) -> None:
+        defaults = dict(settings.DEFAULTS)
         with mock.patch(
-            "src.server.settings.load", return_value=dict(settings.DEFAULTS)
+            "src.server.settings.load", return_value=defaults
         ), mock.patch(
-            "src.server.ollama.list_models",
-            side_effect=ollama.OllamaUnavailable("cannot reach Ollama"),
+            "src.server.llm.list_models",
+            side_effect=llm.LLMUnavailable("cannot reach LM Studio"),
         ):
             status, _, data = self.request("GET", "/api/setup")
 
@@ -234,9 +239,11 @@ class ServerTest(unittest.TestCase):
         payload = json.loads(data)
         self.assertFalse(payload["ok"])
         self.assertFalse(payload["reachable"])
-        self.assertIn("cannot reach Ollama", payload["message"])
-        self.assertEqual(payload["missing"], ["qwen3.5:4b", "nomic-embed-text"])
-        self.assertIn("ollama pull qwen3.5:4b", payload["pulls"])
+        self.assertIn("cannot reach LM Studio", payload["message"])
+        self.assertEqual(
+            payload["missing"], [defaults["answer_model"], defaults["embed_model"]]
+        )
+        self.assertIn("Start the LM Studio local server", payload["hint"])
 
     def test_log_folder_endpoint_returns_the_path(self) -> None:
         with mock.patch(

@@ -111,7 +111,7 @@ export default function Nav({
         <div className="navcardhead">
           <span className="dot" />
           <span>on-device</span>
-          <span className="navcardtag">Ollama</span>
+          <span className="navcardtag">LM Studio</span>
         </div>
         <strong>
           {documents.length} {documents.length === 1 ? 'document' : 'documents'} indexed

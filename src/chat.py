@@ -30,17 +30,25 @@ import sys
 import threading
 
 from src.answer import Answer, ask
-from src.ollama import OllamaError
+from src.llm import LLMError
 from src.search import SearchError, SearchIndex, load_index
 
 # Only the opening matters: "what about blocked?" follows up, "what is a
 # process?" does not. Kept as a word list rather than a model call so the
-# behaviour is testable and costs nothing.
+# behaviour is testable and costs nothing. Length is part of the test too: a
+# new question that happens to open with "that" or "so" is usually longer than
+# a follow-up, so a rewrite needs both the opening and a short question.
 _FOLLOW_UP = re.compile(
     r"^(and|also|then|so|but|why|what about|how about|which one|the other|"
     r"that|it|they|them)\b",
     re.IGNORECASE,
 )
+FOLLOW_UP_WORDS = 8
+
+
+def is_follow_up(question: str) -> bool:
+    """A short question that leans on the previous turn, e.g. "and the blocked state?"."""
+    return len(question.split()) <= FOLLOW_UP_WORDS and bool(_FOLLOW_UP.match(question))
 
 HISTORY_TURNS = 3
 
@@ -77,7 +85,7 @@ class ChatSession:
     def retrieval_query(self, question: str) -> str:
         """Expand a follow-up with the previous question; otherwise use it as is."""
         question = question.strip()
-        if self.turns and _FOLLOW_UP.match(question):
+        if self.turns and is_follow_up(question):
             previous = self.turns[-1][0].strip()
             return f"{previous} {question}"
         return question
@@ -175,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             last = session.ask(question, on_text=show)
-        except (SearchError, OllamaError) as exc:
+        except (SearchError, LLMError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             continue
 

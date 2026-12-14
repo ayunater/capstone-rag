@@ -25,7 +25,7 @@ from pathlib import Path
 
 from src import paths
 from src.answer import Answer, ask
-from src.ollama import OllamaError
+from src.llm import LLMError
 from src.search import SearchError, SearchIndex, load_index, search_pages
 
 QUESTIONS = paths.data_file("questions.jsonl")
@@ -348,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             answers=args.answers,
             progress=progress if args.answers else None,
         )
-    except (EvalError, SearchError, OllamaError) as exc:
+    except (EvalError, SearchError, LLMError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

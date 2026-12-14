@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from src import embed, library, logs, ollama, paths, settings
+from src import embed, library, llm, logs, paths, settings
 from src.chat import ChatBusy, ChatSession
 from src.loader import PdfError
 from src.pageimage import PageImageError, document_path, render_page
@@ -151,7 +151,7 @@ def _clean_changes(changes: dict) -> dict:
         if key in _READ_ONLY_SETTINGS:
             if key == "provider":
                 raise ApiError(
-                    "only the local Ollama provider is implemented", status=400
+                    "the local LM Studio provider is fixed", status=400
                 )
             raise ApiError(
                 "the embedding model is fixed once vectors exist; rebuild with "
@@ -271,16 +271,16 @@ class Api:
         return self.read_settings()
 
     def test_models(self) -> dict:
-        """Check Ollama and both required models, without running a generation."""
+        """Check LM Studio and both configured models, without a generation."""
         config = settings.load()
         answer_model = config["answer_model"]
         embed_model = config["embed_model"]
         base_url = config["base_url"]
         try:
-            models = ollama.list_models(
+            models = llm.list_models(
                 base_url, timeout=min(6.0, float(config["request_timeout"]))
             )
-        except ollama.OllamaError as exc:
+        except llm.LLMError as exc:
             return {
                 "ok": False,
                 "reachable": False,
@@ -289,26 +289,31 @@ class Api:
                 "embed_model": embed_model,
                 "models": [],
                 "missing": [answer_model, embed_model],
-                "pulls": [f"ollama pull {answer_model}", f"ollama pull {embed_model}"],
+                "hint": (
+                    "Start the LM Studio local server (Developer -> Local Server), "
+                    "then check again."
+                ),
                 "message": str(exc),
             }
 
-        def canonical(name: str) -> str:
-            return name[:-7] if name.endswith(":latest") else name
-
-        installed = {canonical(name) for name in models}
+        # LM Studio ids are exact: no ":latest" suffix to normalise, and two
+        # downloads of the same weights can carry different ids.
+        installed = set(models)
         missing = [
-            name
-            for name in (answer_model, embed_model)
-            if canonical(name) not in installed
+            name for name in (answer_model, embed_model) if name not in installed
         ]
         if missing:
             message = (
-                f"Ollama answered, but {len(missing)} model"
-                f"{'s are' if len(missing) != 1 else ' is'} missing."
+                f"LM Studio answered, but {len(missing)} model"
+                f"{'s are' if len(missing) != 1 else ' is'} not in its model list."
+            )
+            hint = (
+                "Download the missing model in LM Studio (My Models), then "
+                "check again."
             )
         else:
-            message = "Ollama answered and both models are installed."
+            message = "LM Studio answered and both models are available."
+            hint = "LM Studio is ready."
         return {
             "ok": not missing,
             "reachable": True,
@@ -317,7 +322,7 @@ class Api:
             "embed_model": embed_model,
             "models": models,
             "missing": missing,
-            "pulls": [f"ollama pull {name}" for name in missing],
+            "hint": hint,
             "message": message,
         }
 

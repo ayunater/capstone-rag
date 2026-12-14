@@ -45,6 +45,29 @@ class ChatSessionTest(unittest.TestCase):
             "How does the OS create a process?",
         )
 
+    def test_a_long_question_starting_with_that_is_not_a_follow_up(self) -> None:
+        # Keyword-only matching used to prepend the previous question to a new,
+        # unrelated question that happened to open with "that" or "so".
+        session = self.session()
+        with mock.patch("src.chat.ask", return_value=reply()):
+            session.ask("What states can a process be in?")
+
+        question = (
+            "That machine has eight registers, a stack pointer and a program counter, "
+            "so which one does the CPU save first on a trap?"
+        )
+        self.assertEqual(session.retrieval_query(question), question)
+
+    def test_a_short_question_starting_with_that_still_follows_up(self) -> None:
+        session = self.session()
+        with mock.patch("src.chat.ask", return_value=reply()):
+            session.ask("What states can a process be in?")
+
+        self.assertEqual(
+            session.retrieval_query("that blocked state?"),
+            "What states can a process be in? that blocked state?",
+        )
+
     def test_turns_are_stored_as_typed_not_as_retrieved(self) -> None:
         session = self.session()
         with mock.patch("src.chat.ask", return_value=reply("an answer")):
