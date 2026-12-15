@@ -35,6 +35,9 @@ class Source:
     licence: str
     topic: str
     pages: str
+    # False for documents the installer must not redistribute (OSTEP chapters);
+    # see THIRD_PARTY.md and src/packaging.py. The local index is unaffected.
+    bundle: bool = True
 
 
 def load_sources(path: str | Path = SOURCES_FILE) -> list[Source]:

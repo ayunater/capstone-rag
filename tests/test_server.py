@@ -111,6 +111,20 @@ class ServerTest(unittest.TestCase):
             ],
         )
 
+    def test_suggestions_skip_documents_not_in_the_index(self) -> None:
+        api = Api(
+            session_factory=FakeSession,
+            overview=lambda: [{"id": "doc-a", "pages": 3}],
+            suggestions=lambda: [
+                Suggestion("definition", "What is a process?", "doc-a"),
+                Suggestion("figure", "Where is the missing document?", "doc-b"),
+            ],
+        )
+        self.assertEqual(
+            api.suggestions(),
+            [{"tag": "definition", "question": "What is a process?", "doc_id": "doc-a"}],
+        )
+
     # -- settings --------------------------------------------------------
 
     def test_settings_read_reports_the_defaults_and_file_paths(self) -> None:

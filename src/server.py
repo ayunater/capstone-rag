@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from src import embed, library, llm, logs, paths, settings
+from src import embed, library, llm, logs, paths, settings, version
 from src.chat import ChatBusy, ChatSession
 from src.loader import PdfError
 from src.pageimage import PageImageError, document_path, render_page
@@ -41,7 +41,7 @@ from src.search import SearchError, load_index
 from src.suggestions import sample_questions
 
 DEFAULT_PORT = 8765
-SERVER_VERSION = "0.2"
+SERVER_VERSION = version.VERSION
 WEB_DIST = paths.web_dist()
 MAX_UPLOAD = 96 * 1024 * 1024
 MAX_JSON = 64 * 1024
@@ -245,9 +245,14 @@ class Api:
             return self._documents
 
     def suggestions(self) -> list[dict]:
+        # Only suggest questions about documents actually in this index: the
+        # installed app leaves the non-redistributable OSTEP chapters out, and
+        # a card pointing at an absent document would fail on click.
+        available = {item["id"] for item in self.documents()}
         return [
             {"tag": item.tag, "question": item.question, "doc_id": item.doc_id}
             for item in self._suggestions()
+            if item.doc_id in available
         ]
 
     # -- settings --------------------------------------------------------

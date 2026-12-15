@@ -35,7 +35,7 @@ npm run build
 ```
 
 `requirements.txt` lists the direct dependencies with pins.
-`requirements.lock.txt` is the exact resolved set (`pip freeze`), use it if you need a byte-identical environment.
+`requirements.lock.txt` is the exact resolved set (`pip freeze` from a fresh Python 3.14 venv that installed `requirements.txt` cleanly and passed the suite), use it if you need a byte-identical environment.
 
 Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` wheels.
 Node is needed only to build the front end; the packaged app runs on Python plus WebView2.
@@ -73,8 +73,9 @@ The bundled index is copied to `%LOCALAPPDATA%\capstone-rag\index` on first run,
 
 Typing `.\.venv\Scripts\python.exe -m src.answer "..."` every time gets old, and the CLI
 modules import `src.*`, so they only work with the project root as the working directory.
-Both problems are one profile file. `$PROFILE` on this machine is
-`C:\Users\Ayush\OneDrive\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`:
+Both problems are one profile file. In a PowerShell window, `$PROFILE` prints its path (on
+Windows PowerShell it is `Microsoft.PowerShell_profile.ps1` under your Documents folder, which
+OneDrive may redirect):
 
 ```powershell
 $CapstoneRoot = 'C:\Projects\capstone-rag'
@@ -112,8 +113,14 @@ capstone-rag/
   src/desktop.py       pywebview window around that server
   web/                 React + Vite front end; web/dist is the committed build
     scripts/shot.mjs   Edge screenshot check for the running window
+  VERSION              the one app version string (server health, logs, installer)
+  LICENSE              MIT licence for the project code
+  THIRD_PARTY.md       corpus document licences and what the installer ships
+  .env.example         copy to .env for local overrides; every key is optional
   desktop.py           PyInstaller entry point
   capstone-rag.spec    PyInstaller spec (onedir); build-*.bat and installer.iss wrap it
+  scripts/fetch_ostep.py      download the free OSTEP chapters for a local checkout
+  scripts/make_source_zip.py  clean source zip from tracked files (no build/cache output)
   tests/               unittest suite, standard library only (the API tests bind loopback)
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
@@ -125,25 +132,41 @@ capstone-rag/
 
 Code folders are added with the task that needs them, not before.
 
-## Corpus
+## Corpus and licences
 
-Eight free documents: OSTEP chapters 4, 5, 18 and 26, Lessons In Electric Circuits
-volumes I and IV, Computer Networks: A Systems Approach v6.1, and the RP2040 datasheet
-(91 of its 615 pages). 1,712 selected pages, 1,706 with text, 5,988 chunks.
+The development/evaluation corpus has eight free documents: OSTEP chapters 4, 5, 18 and 26,
+Lessons In Electric Circuits volumes I and IV, Computer Networks: A Systems Approach v6.1,
+and the RP2040 datasheet (91 of its 615 pages). 1,712 selected pages, 1,706 with text,
+5,988 chunks.
+
+**The installer ships only the four redistributable PDFs** (both Lessons In Electric Circuits
+volumes, Computer Networks, and the unmodified RP2040 datasheet) and their derived chunks and
+vectors. The OSTEP chapters are free to download from the authors, but the book is
+copyrighted, its preface says "free" does not mean open source, and it asks readers to link
+to the chapters rather than make local copies. `data/sources.json` therefore marks them
+`"bundle": false`; `src/packaging.py` leaves their PDFs, chunks and vectors out of the
+PyInstaller payload, and the window only suggests questions for documents actually in the
+index. For a local source checkout, `python scripts/fetch_ostep.py` downloads the four
+official chapters into the git-ignored `data/pdfs/` and prints the rebuild commands; in the
+installed app, download them from <https://pages.cs.wisc.edu/~remzi/OSTEP/> and add them on
+the Documents page. `THIRD_PARTY.md` records every licence and source, and `LICENSE` is MIT
+for the project's own code.
 
 `data/sources.json` is the manifest that decides what gets indexed, including optional
-page ranges; `docs/pdf-list.md` is the bibliography (title, source, licence, page count).
+page ranges and the `bundle` flag; `docs/pdf-list.md` is the bibliography (title, source,
+licence, page count).
 
 ```bash
+python scripts/fetch_ostep.py   # optional: OSTEP chapters into data/pdfs/ for local work
 python -m src.corpus --list     # what would be indexed, with chunk counts
 python -m src.corpus --build    # write index/chunks/<hash>.jsonl
 ```
 
 ### Where the project lives
 
-`C:\Projects\capstone-rag`, outside OneDrive. The earlier copy was on
-`C:\Users\Ayush\OneDrive\Desktop`, where OneDrive treats `.venv` as thousands of tiny files it
-may offload ("free up space") and break the interpreter. The index and vectors travel with
+`C:\Projects\capstone-rag`, outside OneDrive. The earlier copy lived on a OneDrive-synced
+Desktop, where OneDrive treats `.venv` as thousands of tiny files it may offload ("free up
+space") and break the interpreter. The index and vectors travel with
 this folder; only the settings file lives in `%LOCALAPPDATA%`. If the folder moves again,
 update `$CapstoneRoot` in the PowerShell profile.
 
@@ -235,7 +258,7 @@ Two writable locations, for two different reasons:
 | `hybrid` | true | `CAPSTONE_RAG_HYBRID` |
 | `request_timeout` | 120 s | `CAPSTONE_RAG_REQUEST_TIMEOUT` |
 
-Behaviour that matters: saves are atomic (temp file, then replace), keys a newer version does not know about survive a save, and a corrupt JSON file is renamed to `settings.json.bad` with defaults used instead of crashing the app. A `.env` in the project root is read at import (git-ignored, shell variables win). No API key belongs in `settings.json` — it is plain text; keys come from `.env` or the environment.
+Behaviour that matters: saves are atomic (temp file, then replace), keys a newer version does not know about survive a save, and a corrupt JSON file is renamed to `settings.json.bad` with defaults used instead of crashing the app. A `.env` in the project root is read at import (git-ignored, shell variables win; copy `.env.example` to start). No API key belongs in `settings.json` — it is plain text; keys come from `.env` or the environment.
 
 The idea is borrowed from Readora's `AppPaths` and `AppSettings`: same failure, same fix.
 
@@ -250,7 +273,7 @@ the form even when the file manager cannot be opened.
 python -m unittest discover -s tests -v
 ```
 
-219 tests, about 23 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+224 tests, about 23 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -268,7 +291,8 @@ python -m unittest discover -s tests -v
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why, manifest titles map to document ids, a missing manifest falls back to ids |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_server.py` | health, documents and suggestions; a closed reader stops the stream (ClientGone) instead of faking an error event; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the LM Studio test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
+| `tests/test_packaging.py` | the single `VERSION` source read by server and installer; the PyInstaller payload drops `bundle: false` PDFs and their chunks/vectors, and the real manifest keeps OSTEP out of the bundle |
+| `tests/test_server.py` | health, documents and suggestions (cards for documents absent from the index are skipped); a closed reader stops the stream (ClientGone) instead of faking an error event; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the LM Studio test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
 
 ## What is verified (and what is not)
 
@@ -282,6 +306,7 @@ python -m unittest discover -s tests -v
 | Answers | 6 questions end to end on the previous Ollama build, plus "What is a process?" on LM Studio: five sources, three cited, first streamed piece at 12.4 s of an 18.5 s answer, and a second run at 25.5 s in the window; the LM Studio pass is therefore slower than the 2.2 s first piece measured on Ollama | hallucination rate; long answers; other models; page numbers the model writes in prose |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; the earlier Ollama build streamed its first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
 | Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260?820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (4 cited, one `retrieved`) in 25.5 s on LM Studio, and a 2.2 s first piece was measured on the earlier Ollama build; the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it at natural size with the tall image scrolling (720?1080 in an 820px window, measured `scrollHeight` 1138); `pane-check.mjs` drives all three paths plus the scroll with no console errors; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; HiDPI; long conversations; keyboard-only navigation |
+| Packaging and licences | OSTEP terms read from the official preface (free PDF, copyrighted, link rather than copy), so the four chapters are marked `bundle: false` and excluded from the PyInstaller payload by `src/packaging.py` unit tests; `scripts/fetch_ostep.py` downloaded all four chapters from the official URLs; `LICENSE` (MIT) and `THIRD_PARTY.md` added; `installer.iss` and `src/server.py` read one `VERSION` file (`0.2`); a fresh Python 3.14 venv installed `requirements.txt`, passed all 224 tests, and its `pip freeze` refreshed `requirements.lock.txt`; `scripts/make_source_zip.py` produced a clean source zip with no build, cache or local PDF files; README has no personal path and `.env.example` exists | the installer was not rebuilt after the rename or after the OSTEP/bundle changes, so the packaged payload is checked by unit tests only; the source zip was checked for forbidden entries but not unzipped and installed on another machine |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact | large PDFs (indexing time); password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 | CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
@@ -699,9 +724,15 @@ produces `dist\pixeloPDF\`, and `build-installer.bat` adds the Inno Setup instal
 onedir, not onefile: unpacking the corpus and runtime on every launch costs seconds. The frozen
 build copies its bundled index to `%LOCALAPPDATA%\capstone-rag\index` once, so imported PDFs
 and the page cache survive an upgrade. That copy does not yet merge a newer bundled corpus, so
-reinstalling over an old index keeps the old vectors until the folder is removed. The installer
-was last built before the pixeloPDF reskin and rename; it needs one rebuild (not run for this
-commit) before the `.exe` name in the installer matches the new spec.
+reinstalling over an old index keeps the old vectors until the folder is removed. The version
+string lives once in `VERSION`; `installer.iss` reads it at compile time and `src/server.py`
+uses it for the health check and logs. The PyInstaller payload is built by
+`src/packaging.py`: only the redistributable PDFs and their chunk/vector files are included,
+so OSTEP chapters and user uploads never enter the installer. `python scripts/make_source_zip.py`
+writes a clean `dist/pixeloPDF-source.zip` from tracked files (no `build/`, `dist/`,
+`__pycache__/`, `.venv/`, local PDFs or `.env`) and rejects the archive if any forbidden path
+is inside. The installer was last built before the pixeloPDF reskin and rename; it needs one
+rebuild (not run for this commit) before the `.exe` name in the installer matches the new spec.
 
 ## Next
 

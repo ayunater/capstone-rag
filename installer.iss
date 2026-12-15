@@ -2,7 +2,9 @@
 ; build-installer.bat builds dist\pixeloPDF\ with PyInstaller first, then compiles this file.
 #define AppName "pixeloPDF"
 #define AppExe  "pixeloPDF.exe"
-#define AppVersion "0.1"
+#define VerHandle FileOpen("VERSION")
+#define AppVersion Trim(FileRead(VerHandle))
+#expr FileClose(VerHandle)
 
 [Setup]
 AppId={{5B0F2C8E-7A41-4E93-9C2D-6F1A8B3D7E05}

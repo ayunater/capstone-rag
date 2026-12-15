@@ -6,13 +6,21 @@
 # on every launch costs seconds, and the installer can carry a folder as easily
 # as a single file.
 
+import os
+import sys
+
 from PyInstaller.utils.hooks import collect_data_files
 
-datas = [
-    ("web/dist", "web/dist"),      # the built React app served by src.server
-    ("data", "data"),              # corpus manifest, questions, PDFs
-    ("index", "index"),            # seed vectors and chunks, copied on first run
-]
+SPEC_ROOT = os.path.abspath(SPECPATH)
+if SPEC_ROOT not in sys.path:
+    sys.path.insert(0, SPEC_ROOT)
+
+from src.packaging import bundled_datas
+
+# web/dist, VERSION, data files, the redistributable PDFs, and only their seed
+# chunks and vectors. Non-redistributable PDFs (OSTEP, marked "bundle": false
+# in data/sources.json), uploads and the page cache stay out of the installer.
+datas = bundled_datas(SPEC_ROOT)
 datas += collect_data_files("webview")
 
 a = Analysis(

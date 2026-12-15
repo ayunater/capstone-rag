@@ -43,7 +43,9 @@ recorded as a known limit, not as pending work.
 | --- | --- | --- |
 | `src/loader.py` | 217 | PDF → `Document` with `Page` objects, each carrying its 1-based page number; folds ligatures and rejoins hyphenated line breaks |
 | `src/chunker.py` | 294 | `Page` text → `Chunk` records, page number preserved |
-| `src/corpus.py` | 124 | reads the corpus manifest, warns on pages with no text, builds all chunk files; maps document ids to manifest titles for the prompt (id as fallback) |
+| `src/corpus.py` | 127 | reads the corpus manifest, warns on pages with no text, builds all chunk files; maps document ids to manifest titles for the prompt (id as fallback); `bundle` flag defaults to true (OSTEP chapters mark it false) |
+| `src/version.py` | 26 | reads the root `VERSION` file once; `src/server.py` and `installer.iss` both use that string |
+| `src/packaging.py` | 75 | builds the PyInstaller `datas` payload: only `bundle`-true manifest PDFs and their chunk/vector files, plus `web/dist`, `VERSION` and non-PDF data; leaves OSTEP, uploads and the page cache out |
 | `src/paths.py` | 157 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/logs.py` | 103 | one rotating log file and hooks for uncaught exceptions; the folder opens from Settings |
@@ -56,7 +58,7 @@ recorded as a known limit, not as pending work.
 | `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 926 | the window's seam: health with an app marker and version, documents with a demo/user flag, suggestions, `POST /api/ask` as newline-delimited JSON (a closed reader raises `ClientGone` so the model stream closes), `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
+| `src/server.py` | 931 | the window's seam: health with an app marker and version (read from `VERSION`), documents with a demo/user flag, suggestions filtered to documents actually in the index, `POST /api/ask` as newline-delimited JSON (a closed reader raises `ClientGone` so the model stream closes), `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
 | `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
 | `web/` | 4,884 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]` and a Stop button (or Escape) that cancels the generation and keeps the partial text marked not saved, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), first-run LM Studio banner; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
@@ -261,7 +263,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 219 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 224 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -407,16 +409,25 @@ A second tagger is still open, so it is a baseline, not a final score.
 
 ## 6. Corpus and licensing
 
-| Document | Pages | Indexed | Licence |
-| --- | --- | --- | --- |
-| OSTEP ch. 4, 5, 18, 26 | 59 | 59 | free PDF, © Arpaci-Dusseau |
-| Lessons In Electric Circuits I, IV | 1,073 | 1,073 | CC BY |
-| Computer Networks: A Systems Approach v6.1 | 489 | 489 | CC BY 4.0 |
-| RP2040 Datasheet | 615 | 91 | CC BY-ND 4.0 |
+| Document | Pages | Indexed | Licence | Shipped in the installer |
+| --- | --- | --- | --- | --- |
+| OSTEP ch. 4, 5, 18, 26 | 59 | 59 | free PDF, (c) Arpaci-Dusseau; not open source | no (chapters, chunks and vectors left out) |
+| Lessons In Electric Circuits I, IV | 1,073 | 1,073 | CC BY | yes, unmodified |
+| Computer Networks: A Systems Approach v6.1 | 489 | 489 | CC BY 4.0 | yes, unmodified |
+| RP2040 Datasheet | 615 | 91 | CC BY-ND 4.0 | yes, unmodified |
 
-All free to use. The two CC BY works allow modification; the datasheet does not, hence the
-page-range approach. PDFs are git-ignored; the manifest and bibliography are committed, so
-the repo still records exactly what the index was built from.
+The two CC BY works allow modification; the datasheet does not, hence the page-range approach.
+OSTEP is free to download from the authors, but its preface says "free" does not mean open
+source, the book is copyrighted with the usual protections, and the authors ask readers to link
+to the chapters instead of making local copies. It is therefore not redistributed in the
+installer: `data/sources.json` marks the four chapters `"bundle": false`, `src/packaging.py`
+excludes their PDFs and derived chunks/vectors from the PyInstaller payload, and the suggestion
+cards only include questions for documents actually in the index. A local checkout gets them
+with `python scripts/fetch_ostep.py`; an installed app asks the user to download them from the
+official OSTEP site and add them on Documents. `LICENSE` is MIT for the project code and
+`THIRD_PARTY.md` records each document's terms and source. PDFs are git-ignored; the manifest
+and bibliography are committed, so the repo still records exactly what the index was built
+from.
 
 ## 7. Against the plan
 
@@ -439,7 +450,7 @@ the repo still records exactly what the index was built from.
 | 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload → list → remove exercised through the served page; installer not rebuilt after the rename |
 | 30 Dec | **Settings:** replaced the placeholder with a real page — answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **First run:** `GET /api/setup` asks Ollama on launch; when the daemon is down or a model is missing, a banner says so, prints the exact `ollama pull` line and offers Check again, instead of letting the first question fail with an error string. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 199 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer, zoom and first-run screenshots captured with no console errors; the banner was verified by pointing the base URL at a closed port, then the default was restored |
 | 31 Dec | **History:** answers are saved in this browser's `localStorage` as a conversation (question, answer, model, source metadata and thumbnail URLs, no image bytes); the session id is the entry id, so a follow-up replaces its row. The page lists the last 20 with turn and source counts, reopens one with its scope and first cited page, deletes one, or clears the list after a confirm. **Follow-ups:** the rewrite now also requires a question of eight words or fewer, so a long new question that opens with "that" or "so" is no longer prepended with the previous one. **Scope:** ColSmol was cut from the plan and the docs now say so | done, 201 tests; a live answer was saved, survived a reload, reopened with its question and source count, and deleted; no console errors |
-| 2 Jan | **Backend:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the pixel-art tile was redrawn as a basic lime rounded tile with one bold dark `P`, because the detailed mark turned to noise at 16-32 px on the title bar and taskbar; the 1024-px render became the 512-px tile, multi-size `.ico`, favicon and inline `Logo.jsx`, and screenshots were re-taken. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs`, the history reload check and `stop-check.mjs` passed; first-run banner checked against a closed port; 219 tests | done, 219 tests; prompt sources now use the manifest title instead of the slug, with the id as fallback; Stop (or Escape) aborts the stream, the closed reader ends generation and releases the session lock, the partial answer stays marked not saved and out of History, and a question asked before the lock frees waits and retries; a socket timeout names the seconds and the Request timeout setting; the elapsed-seconds label was mixing `Date.now()` with `performance.now()` and showing a nine-digit number, now fixed; screenshots Settings, answer, empty, first-run, History and stopped regenerated; the LM Studio build is slower than Ollama but stayed up |
+| 2 Jan | **Backend:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the pixel-art tile was redrawn as a basic lime rounded tile with one bold dark `P`, because the detailed mark turned to noise at 16-32 px on the title bar and taskbar; the 1024-px render became the 512-px tile, multi-size `.ico`, favicon and inline `Logo.jsx`, and screenshots were re-taken. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs`, the history reload check and `stop-check.mjs` passed; first-run banner checked against a closed port; 224 tests | done, 224 tests; prompt sources now use the manifest title instead of the slug, with the id as fallback; Stop (or Escape) aborts the stream, the closed reader ends generation and releases the session lock, the partial answer stays marked not saved and out of History, and a question asked before the lock frees waits and retries; a socket timeout names the seconds and the Request timeout setting; the elapsed-seconds label was mixing `Date.now()` with `performance.now()` and showing a nine-digit number, now fixed; screenshots Settings, answer, empty, first-run, History and stopped regenerated; the LM Studio build is slower than Ollama but stayed up **Packaging and licences:** one `VERSION` file (0.2) now feeds the server health/logs and `installer.iss`; OSTEP terms were checked against the official preface (free PDF, copyrighted, link rather than copy) so the four chapters are marked `bundle: false`, excluded with their chunks and vectors from the PyInstaller payload by `src/packaging.py`, and fetched only by the tested `scripts/fetch_ostep.py`; suggestion cards skip documents absent from the index; `LICENSE` (MIT) and `THIRD_PARTY.md` were added. README paths were made generic, `.env.example` was added, and a fresh Python 3.14 venv installed `requirements.txt`, passed all 224 tests and refreshed `requirements.lock.txt`. `scripts/make_source_zip.py` wrote a clean `dist/pixeloPDF-source.zip` (tracked files only, no build/cache/local PDFs). The installer was not rebuilt after these changes and a clean-machine install is still not run. |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
@@ -605,5 +616,5 @@ OpenAI-compatible HTTP API, so torch is not imported by the app; the page-retrie
 that would need it are outside the runtime). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search, page expansion and answer prompt are covered by 219
+paths, settings, vector cache, search, page expansion and answer prompt are covered by 224
 automated tests (standard-library `unittest`).

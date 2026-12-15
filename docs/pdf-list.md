@@ -7,6 +7,14 @@ the report's references.
 PDFs live in `data/pdfs/` and are **not committed** (git-ignored). This file is committed,
 so it doubles as the bibliography.
 
+The installer ships only the four redistributable documents (Lessons In Electric Circuits
+I and IV, Computer Networks, RP2040 datasheet). The four OSTEP chapters are free downloads
+from the authors but are copyrighted and not open source (see `THIRD_PARTY.md`), so
+`data/sources.json` marks them `"bundle": false` and the packaged app leaves their PDFs,
+chunks and vectors out. Run `python scripts/fetch_ostep.py` in a source checkout to download
+the official chapters into `data/pdfs/`, or download them from the OSTEP site and add them
+on the Documents page in the installed app.
+
 ## Documents
 
 | # | Document | File | Pages | Licence | Role in the test set | Status |
