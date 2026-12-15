@@ -102,6 +102,12 @@ export function Icon({ name, size = 18 }) {
           <path d="m6 6 12 12M18 6 6 18" />
         </svg>
       )
+    case 'stop':
+      return (
+        <svg {...common} fill="currentColor" stroke="none">
+          <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
+        </svg>
+      )
     case 'sparkle':
       return (
         <svg {...common} strokeWidth={1.5}>

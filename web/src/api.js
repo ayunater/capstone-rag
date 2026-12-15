@@ -81,11 +81,16 @@ export function openLogs() {
 // One streaming request. The server writes newline-delimited JSON and closes;
 // `fetch` hands us the body as a byte stream, so we decode, split on newlines
 // and hand each event to the caller as soon as it lands.
-export async function streamAsk({ question, doc, session }, onEvent) {
+//
+// `signal` is the Stop button's AbortController. Aborting closes the response,
+// which the server sees as a broken pipe and treats as "stop generating"; the
+// reader rejects with a DOMException named AbortError, which the caller checks.
+export async function streamAsk({ question, doc, session, signal }, onEvent) {
   const response = await fetch('/api/ask', {
     method: 'POST',
     headers: apiHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ question, doc: doc || null, session }),
+    signal,
   })
 
   if (!response.ok) {

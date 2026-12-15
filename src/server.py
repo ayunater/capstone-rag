@@ -58,6 +58,15 @@ class ApiError(Exception):
         self.status = status
 
 
+class ClientGone(Exception):
+    """The window closed or pressed Stop, so nobody is reading the stream.
+
+    Raised by the NDJSON ``emit`` when a write fails. It travels through
+    ``answer.ask`` and closes the model's generator, which cancels the LM Studio
+    request instead of generating text for a page nobody sees.
+    """
+
+
 def document_overview() -> list[dict]:
     """Indexed documents with the number of distinct pages in the index.
 
@@ -468,6 +477,8 @@ class Api:
                 question,
                 on_text=lambda piece: emit({"type": "piece", "text": piece}),
             )
+        except ClientGone:
+            raise
         except ChatBusy as exc:
             emit({"type": "error", "message": str(exc)})
             return
@@ -696,15 +707,23 @@ def make_handler(
             self._cors()
             self.end_headers()
 
+            gone = False
+
             def emit(event: dict) -> None:
+                nonlocal gone
+                if gone:
+                    return
                 data = (json.dumps(event) + "\n").encode("utf-8")
                 try:
                     self.wfile.write(f"{len(data):X}\r\n".encode("ascii"))
                     self.wfile.write(data)
                     self.wfile.write(b"\r\n")
                     self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
+                except (BrokenPipeError, ConnectionResetError) as exc:
+                    # The reader left (closed window or Stop). Stop generating
+                    # rather than write pieces nobody will paint.
+                    gone = True
+                    raise ClientGone() from exc
 
             try:
                 api.ask(
@@ -713,11 +732,19 @@ def make_handler(
                     doc_id=payload.get("doc") or None,
                     emit=emit,
                 )
+            except ClientGone:
+                log.info("the reader stopped the answer; generation cancelled")
             except ApiError as exc:
-                emit({"type": "error", "message": str(exc)})
+                try:
+                    emit({"type": "error", "message": str(exc)})
+                except ClientGone:
+                    pass
             except Exception as exc:  # a bug in the handler still ends the stream
                 log.exception("the streaming handler failed")
-                emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+                try:
+                    emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+                except ClientGone:
+                    pass
             finally:
                 try:
                     self.wfile.write(b"0\r\n\r\n")

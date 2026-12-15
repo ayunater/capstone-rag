@@ -16,7 +16,7 @@ from src.answer import Answer, Source
 from src import llm, settings
 from src.library import LibraryError
 from src.pageimage import PageImageError, render_page
-from src.server import Api, ApiError, document_overview, serve
+from src.server import Api, ApiError, ClientGone, document_overview, serve
 from src.suggestions import Suggestion
 from tests.helpers import make_pdf
 
@@ -787,6 +787,32 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(response.status, 403)
             response.read()
             connection.close()
+
+
+class ClientGoneTest(unittest.TestCase):
+    """Stop must cancel generation, not be reported as a failed question."""
+
+    def setUp(self) -> None:
+        self.api = Api(
+            session_factory=FakeSession,
+            overview=lambda: [{"id": "doc-a", "pages": 3}],
+            suggestions=lambda: [],
+            load=lambda: SimpleNamespace(documents=lambda: {}),
+        )
+
+    def test_a_write_failure_stops_the_stream_instead_of_erroring(self) -> None:
+        emitted = []
+
+        def emit(event: dict) -> None:
+            emitted.append(event)
+            raise ClientGone()
+
+        with self.assertRaises(ClientGone):
+            self.api.ask(session_id="s", question="q", doc_id=None, emit=emit)
+
+        # The first piece went out; the second was never generated, and no
+        # "error" event was faked for a reader that had already left.
+        self.assertEqual(emitted, [{"type": "piece", "text": "Half "}])
 
 
 if __name__ == "__main__":

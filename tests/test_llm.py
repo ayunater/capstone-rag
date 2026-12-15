@@ -135,5 +135,62 @@ class ChatTest(unittest.TestCase):
                 )
 
 
+class TimeoutTest(unittest.TestCase):
+    """A socket timeout names the setting, not a bare ``TimeoutError``."""
+
+    def assert_timeout(self, call) -> None:
+        with self.assertRaises(llm.LLMUnavailable) as caught:
+            call()
+        message = str(caught.exception)
+        self.assertIn("did not finish within 7 s", message)
+        self.assertIn("Request timeout", message)
+
+    def test_the_model_list_names_the_timeout(self) -> None:
+        with mock.patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+            self.assert_timeout(lambda: llm.list_models(BASE, timeout=7))
+
+    def test_a_chat_read_that_runs_out_names_the_timeout(self) -> None:
+        with mock.patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+            self.assert_timeout(
+                lambda: llm.chat(
+                    [{"role": "user", "content": "q"}],
+                    model="m",
+                    base_url=BASE,
+                    timeout=7,
+                )
+            )
+
+    def test_a_stream_that_stalls_mid_answer_names_the_timeout(self) -> None:
+        class Stalling(io.BytesIO):
+            def __next__(self):
+                raise TimeoutError("timed out")
+
+        with mock.patch("urllib.request.urlopen", return_value=Stalling(b"")):
+            self.assert_timeout(
+                lambda: list(
+                    llm.chat_stream(
+                        [{"role": "user", "content": "q"}],
+                        model="m",
+                        base_url=BASE,
+                        timeout=7,
+                    )
+                )
+            )
+
+    def test_urlopen_wrapping_a_timeout_is_marked_unavailable(self) -> None:
+        error = urllib.error.URLError(TimeoutError("timed out"))
+        with mock.patch("urllib.request.urlopen", side_effect=error):
+            with self.assertRaises(llm.LLMUnavailable) as caught:
+                llm.chat(
+                    [{"role": "user", "content": "q"}],
+                    model="m",
+                    base_url=BASE,
+                    timeout=7,
+                )
+
+        self.assertIn("LM Studio did not finish", str(caught.exception))
+        self.assertIn("Settings page", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

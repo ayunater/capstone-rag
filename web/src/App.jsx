@@ -21,6 +21,24 @@ function hintFor(scope) {
 const RECENT_KEY = 'capstone-rag.recent'
 const RECENT_MAX = 8
 
+// After Stop, the server keeps the session locked until the model produces its
+// next piece (or finishes), so a new question can be refused for ~12 s. Poll
+// the lock rather than show "already answering" as a failure.
+const STOP_WAIT_MS = 1500
+const STOP_WAIT_TRIES = 20
+
+function sleepUnlessAborted(signal, ms) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, ms)
+    signal.addEventListener('abort', finish, { once: true })
+  })
+}
+
 function loadRecent() {
   try {
     const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
@@ -75,6 +93,7 @@ export default function App() {
   const scroller = useRef(null)
   const stick = useRef(true)
   const filePicker = useRef(null)
+  const inflight = useRef(null)
 
   // -- load what the index holds ------------------------------------------
 
@@ -105,7 +124,7 @@ export default function App() {
   // even when the model pauses between pieces.
   useEffect(() => {
     if (!busy) return undefined
-    const timer = setInterval(() => setNow(Date.now()), 500)
+    const timer = setInterval(() => setNow(performance.now()), 500)
     return () => clearInterval(timer)
   }, [busy])
 
@@ -135,7 +154,7 @@ export default function App() {
   // session id, so three turns replace one row instead of adding three.
   useEffect(() => {
     const last = turns[turns.length - 1]
-    if (busy || !last || last.streaming || last.error || !last.text) return
+    if (busy || !last || last.streaming || last.error || last.stopped || !last.text) return
     setHistory(saveConversation({ id: session.current, scope, turns }))
   }, [busy, turns, scope])
 
@@ -175,6 +194,8 @@ export default function App() {
       setBusy(true)
       setRoute('ask')
       setStatus({ text: 'Streaming…', hint: hintFor(scope), tone: 'idle' })
+      const control = new AbortController()
+      inflight.current = control
       setTurns((previous) => [
         ...previous,
         {
@@ -196,78 +217,169 @@ export default function App() {
           previous.map((turn) => (turn.id === id ? change(turn) : turn)),
         )
 
+      // A stopped request keeps the server's per-session lock until the model
+      // notices the closed socket, which can be its next piece (about 12 s on
+      // this machine). A question asked inside that window comes back "already
+      // answering", so wait for the lock instead of reporting a failure.
+      let aborted = false
+      let waited = 0
+
+      const handleEvent = (event) => {
+        if (event.type === 'piece') {
+          update((turn) => ({ ...turn, text: turn.text + event.text }))
+          return
+        }
+
+        if (event.type === 'answer') {
+          const seconds = (performance.now() - started) / 1000
+          const count = event.sources?.length ?? 0
+          const cited = event.sources?.filter((source) => source.cited).length ?? 0
+          const first =
+            event.sources?.find((source) => source.cited) || event.sources?.[0]
+          update((turn) => ({
+            ...turn,
+            text: event.text || turn.text,
+            model: event.model,
+            sources: event.sources ?? [],
+            streaming: false,
+          }))
+          setPage(first ? { doc: first.doc_id, page: first.page } : null)
+          setStatus({
+            text: `${event.model} · ${seconds.toFixed(1)} s · ${
+              count === 0
+                ? 'no sources'
+                : cited > 0
+                  ? `${cited}/${count} cited`
+                  : 'no citations'
+            }`,
+            hint: hintFor(scope),
+            tone: 'ok',
+          })
+          return
+        }
+
+        if (event.type === 'page') {
+          update((turn) => ({
+            ...turn,
+            sources: turn.sources.map((source) =>
+              source.doc_id === event.doc_id && source.page === event.page
+                ? { ...source, rendered: true }
+                : source,
+            ),
+          }))
+          return
+        }
+
+        if (event.type === 'error') {
+          update((turn) => ({
+            ...turn,
+            streaming: false,
+            error: event.message || 'the question failed',
+          }))
+          setStatus({ text: 'The question failed.', hint: hintFor(scope), tone: 'error' })
+        }
+      }
+
       try {
-        await streamAsk(
-          { question: text, doc: scope || null, session: session.current },
-          (event) => {
-            if (event.type === 'piece') {
-              update((turn) => ({ ...turn, text: turn.text + event.text }))
-              return
+        for (;;) {
+          let refused = false
+          try {
+            await streamAsk(
+              {
+                question: text,
+                doc: scope || null,
+                session: session.current,
+                signal: control.signal,
+              },
+              (event) => {
+                if (
+                  event.type === 'error' &&
+                  /already answering/i.test(event.message || '')
+                ) {
+                  refused = true
+                  return
+                }
+                handleEvent(event)
+              },
+            )
+          } catch (error) {
+            if (error?.name === 'AbortError') {
+              aborted = true
+              break
             }
+            update((turn) => ({
+              ...turn,
+              streaming: false,
+              error: String(error.message || error),
+            }))
+            setStatus({ text: 'The API did not answer.', hint: hintFor(scope), tone: 'error' })
+            break
+          }
 
-            if (event.type === 'answer') {
-              const seconds = (performance.now() - started) / 1000
-              const count = event.sources?.length ?? 0
-              const cited = event.sources?.filter((source) => source.cited).length ?? 0
-              const first =
-                event.sources?.find((source) => source.cited) || event.sources?.[0]
-              update((turn) => ({
-                ...turn,
-                text: event.text || turn.text,
-                model: event.model,
-                sources: event.sources ?? [],
-                streaming: false,
-              }))
-              setPage(first ? { doc: first.doc_id, page: first.page } : null)
-              setStatus({
-                text: `${event.model} · ${seconds.toFixed(1)} s · ${
-                  count === 0
-                    ? 'no sources'
-                    : cited > 0
-                      ? `${cited}/${count} cited`
-                      : 'no citations'
-                }`,
-                hint: hintFor(scope),
-                tone: 'ok',
-              })
-              return
-            }
+          if (!refused) break
 
-            if (event.type === 'page') {
-              update((turn) => ({
-                ...turn,
-                sources: turn.sources.map((source) =>
-                  source.doc_id === event.doc_id && source.page === event.page
-                    ? { ...source, rendered: true }
-                    : source,
-                ),
-              }))
-              return
-            }
+          waited += 1
+          if (waited > STOP_WAIT_TRIES) {
+            update((turn) => ({
+              ...turn,
+              streaming: false,
+              error:
+                'The stopped question is still finishing on this machine. Ask again in a moment.',
+            }))
+            setStatus({
+              text: 'The stopped answer is still running.',
+              hint: hintFor(scope),
+              tone: 'error',
+            })
+            break
+          }
 
-            if (event.type === 'error') {
-              update((turn) => ({
-                ...turn,
-                streaming: false,
-                error: event.message || 'the question failed',
-              }))
-              setStatus({ text: 'The question failed.', hint: hintFor(scope), tone: 'error' })
-            }
-          },
-        )
-      } catch (error) {
-        update((turn) => ({
-          ...turn,
-          streaming: false,
-          error: String(error.message || error),
-        }))
-        setStatus({ text: 'The API did not answer.', hint: hintFor(scope), tone: 'error' })
+          setStatus({
+            text: `Waiting for the stopped answer to finish… ${((waited * STOP_WAIT_MS) / 1000).toFixed(0)} s`,
+            hint: hintFor(scope),
+            tone: 'idle',
+          })
+          await sleepUnlessAborted(control.signal, STOP_WAIT_MS)
+          if (control.signal.aborted) {
+            aborted = true
+            break
+          }
+        }
+
+        if (aborted) {
+          // Stop closes the socket, so no answer event can follow. Keep what
+          // was painted and mark it stopped; a half answer is not saved.
+          update((turn) =>
+            turn.streaming ? { ...turn, streaming: false, stopped: true } : turn,
+          )
+          setStatus({
+            text: 'Stopped. The partial answer is not saved; ask again to get citations.',
+            hint: hintFor(scope),
+            tone: 'idle',
+          })
+        }
       } finally {
+        inflight.current = null
         setBusy(false)
       }
     },
     [busy, scope],
   )
+
+  // The Stop button, and Escape while a question runs. Aborting is the only way
+  // to end a stream: the server sees the closed socket and cancels the model.
+  const stop = useCallback(() => {
+    inflight.current?.abort()
+  }, [])
+
+  useEffect(() => {
+    if (!busy) return undefined
+    const onKey = (event) => {
+      if (event.key === 'Escape') stop()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, stop])
 
   // -- the rest of the shell ----------------------------------------------
 
@@ -514,6 +626,7 @@ export default function App() {
             value={draft}
             onChange={setDraft}
             onSend={ask}
+            onStop={stop}
             onClear={clear}
             busy={busy}
             scope={scope}

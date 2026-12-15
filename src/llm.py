@@ -40,8 +40,24 @@ def looks_transient(detail: str) -> bool:
 
 
 def _unreachable(base_url: str, reason: object) -> LLMUnavailable:
+    if isinstance(reason, TimeoutError):
+        return _timed_out(base_url, 0)
     return LLMUnavailable(
         f"cannot reach LM Studio at {base_url} ({reason})."
+    )
+
+
+def _timed_out(url: str, timeout: float) -> LLMUnavailable:
+    """A read that ran past the setting, said in the words of the setting.
+
+    socket timeouts surface either raw or wrapped in ``URLError``; the UI shows
+    this text in the error box, so it names the knob instead of a traceback.
+    """
+    seconds = f" within {timeout:g} s" if timeout else ""
+    return LLMUnavailable(
+        f"LM Studio did not finish{seconds} ({url}). "
+        "The model may still be loading, or the machine is busy; "
+        "raise Request timeout on the Settings page and try again."
     )
 
 
@@ -55,6 +71,8 @@ def get_json(url: str, timeout: float = 3.0) -> dict:
         raise LLMError(f"{url} returned HTTP {exc.code}: {detail[:300]}") from exc
     except urllib.error.URLError as exc:
         raise _unreachable(url, exc.reason) from exc
+    except TimeoutError as exc:
+        raise _timed_out(url, timeout) from exc
     try:
         return json.loads(body or b"{}")
     except json.JSONDecodeError as exc:
@@ -80,6 +98,8 @@ def post_json(url: str, payload: dict, timeout: float) -> dict:
         raise LLMError(message) from exc
     except urllib.error.URLError as exc:
         raise _unreachable(url, exc.reason) from exc
+    except TimeoutError as exc:
+        raise _timed_out(url, timeout) from exc
     except json.JSONDecodeError as exc:
         raise LLMError(f"{url} returned something that is not JSON: {exc}") from exc
 
@@ -215,3 +235,5 @@ def chat_stream(
         raise LLMError(message) from exc
     except urllib.error.URLError as exc:
         raise _unreachable(url, exc.reason) from exc
+    except TimeoutError as exc:
+        raise _timed_out(url, timeout) from exc

@@ -44,17 +44,31 @@ if (ask) {
   }
   await page.keyboard.press('Enter')
 
-  await page.waitForSelector('.sourcerow', { timeout: 180000 })
-  await page.waitForSelector('.pageimg.ready', { timeout: 60000 }).catch(() => {
-    problems.push('the cited page image never finished loading')
-  })
-  await page.waitForTimeout(500)
-  console.log(
-    'status:',
-    await page.locator('.status').innerText(),
-    '| rows:',
-    await page.locator('.sourcerow').count(),
-  )
+  if (process.env.SHOT_STOPPED) {
+    // Stop mid-answer: wait for enough painted text to see the partial reply,
+    // then press Stop and let the note appear.
+    await page.waitForFunction(
+      () => (document.querySelector('.answer .ansbody')?.innerText || '').length > 120,
+      undefined,
+      { timeout: 180000 },
+    )
+    await page.locator('.send.stop').click()
+    await page.waitForSelector('.stopped', { timeout: 20000 })
+    await page.waitForTimeout(400)
+    console.log('status:', await page.locator('.status').innerText())
+  } else {
+    await page.waitForSelector('.sourcerow', { timeout: 180000 })
+    await page.waitForSelector('.pageimg.ready', { timeout: 60000 }).catch(() => {
+      problems.push('the cited page image never finished loading')
+    })
+    await page.waitForTimeout(500)
+    console.log(
+      'status:',
+      await page.locator('.status').innerText(),
+      '| rows:',
+      await page.locator('.sourcerow').count(),
+    )
+  }
 }
 
 if (process.env.SHOT_ZOOM) {

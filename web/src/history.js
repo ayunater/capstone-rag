@@ -69,16 +69,20 @@ export function saveConversation({ id, scope, turns }) {
     id,
     at: Date.now(),
     scope: scope || '',
-    turns: turns.map(({ question, text, model, error, sources }) => ({
-      question,
-      text,
-      model,
-      error,
-      sources: (sources || []).map(({ thumb, ...rest }) => ({
-        ...rest,
-        thumb: thumb || '',
+    // A stopped turn is a half answer with no citations; it stays in the open
+    // conversation but is not saved, so History only shows answered questions.
+    turns: turns
+      .filter((turn) => !turn.stopped)
+      .map(({ question, text, model, error, sources }) => ({
+        question,
+        text,
+        model,
+        error,
+        sources: (sources || []).map(({ thumb, ...rest }) => ({
+          ...rest,
+          thumb: thumb || '',
+        })),
       })),
-    })),
   })
   return write(list)
 }

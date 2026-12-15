@@ -250,7 +250,7 @@ the form even when the file manager cannot be opened.
 python -m unittest discover -s tests -v
 ```
 
-214 tests, about 23 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+219 tests, about 23 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -261,14 +261,14 @@ python -m unittest discover -s tests -v
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message, hybrid ranking: cosine winner not automatically first, `hybrid=False` reproduces the old order, the repeated-term gate, one hit per page, scoped hybrid search, all-pages fallback |
 | `tests/test_lexical.py` | tokenizer keeps `gpio4`/`0x40014000` and drops stop and instruction words, minimal stemmer plus the words it must not merge, per-page aggregation, BM25 ordering and qtf cap, gate fires only on a repeated content word and never empties the result set |
-| `tests/test_llm.py` | OpenAI `/models` ids, chat payload with thinking off, `think=True` leaving the provider default, empty reply as an error, SSE pieces with reasoning ignored, a 400 not retried and a 500 marked unavailable, a missing server naming LM Studio |
+| `tests/test_llm.py` | a socket timeout in the model list, a chat read or a stalled stream becomes LLMUnavailable naming the seconds and the Settings field; OpenAI `/models` ids, chat payload with thinking off, `think=True` leaving the provider default, empty reply as an error, SSE pieces with reasoning ignored, a 400 not retried and a 500 marked unavailable, a missing server naming LM Studio |
 | `tests/test_answer.py` | prompt numbering and page labels, human titles replacing document ids with a fallback, citation-to-page mapping, out-of-range markers dropped, cited sources flagged, refusal boundary (a quoted phrase is not a refusal), no sources means no model call, model failure surfaced, per-page truncation and centring on the matching chunk, whole-page expansion before prompting, `top_k` in normal mode and six in detailed mode, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why, manifest titles map to document ids, a missing manifest falls back to ids |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_server.py` | health, documents and suggestions; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the LM Studio test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
+| `tests/test_server.py` | health, documents and suggestions; a closed reader stops the stream (ClientGone) instead of faking an error event; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF and indexes that copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the LM Studio test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
 
 ## What is verified (and what is not)
 
@@ -624,7 +624,20 @@ defaulted to HTTP/1.0, where browsers ignore `Transfer-Encoding: chunked`, so th
 length arrived as the first body line (`1e`, which parses as `1` followed by garbage). Setting
 HTTP/1.1 fixed it.
 
-**Citations, not just retrieval.** The answer is scanned for `[n]` markers; markers outside the
+**Stop and timeouts.** While a question runs the send button becomes **Stop**, and Escape does
+the same thing. Stop aborts the fetch; the server sees the closed socket on its next write,
+closes the LM Studio stream so generation stops, and releases the conversation's ask lock. The
+part text already painted stays on screen with a note that it is not saved and has no citations,
+and it is left out of History. The lock can outlive the abort while the model is still producing
+its first piece (about 12 s on this machine), so a question asked in that window is answered by
+waiting for the lock and retrying rather than showing "already answering" as a failure. The same
+socket timeout that used to surface as a bare `TimeoutError` now names the seconds and points at
+**Request timeout** on the Settings page. `web/scripts/stop-check.mjs` drives the button, Escape,
+the History check and a follow-up ask in Edge.
+
+**Citations, not just retrieval.** Source blocks in the prompt are labelled with the manifest
+title (`OSTEP, Ch. 4 The Abstraction: The Process`) rather than the slug, with the id as the
+fallback for uploads or a missing manifest. The answer is scanned for `[n]` markers; markers outside the
 source range are dropped from the text, and each source records whether the reply actually cited
 it. The source list puts cited pages first and shows a `2/5` count, with a `retrieved` pill on
 pages that were retrieved but not used. If the reply cites nothing, the block says so instead of
@@ -711,9 +724,10 @@ and a scrollable enlarged page viewer. On 31 Dec History became a real page: ans
 in the browser, a conversation can be reopened with its scope, and the list can be cleared. On
 2 Jan the model backend moved from Ollama to LM Studio after Ollama's GPU runner proved
 unreliable; the corpus was re-embedded, the defaults and the Setup/Settings checks followed, and
-the new icon was rendered. Next is the rest of week 4 (upload progress, a stop button) and week 5
-(clean-machine install, installer rebuild, hardware fallback, storage); week 6 settles the
-composer (`docs/ui-reference.md`).
+the icon was redrawn as a basic lime tile with a dark P (the detailed mark was unreadable at 16 px). The same block added Stop/Escape for a streaming answer, a timeout
+message that names the Request timeout setting, and manifest titles in the prompt. Next is the
+rest of week 4 (upload progress) and week 5 (clean-machine install, installer rebuild, hardware
+fallback, storage); week 6 settles the composer (`docs/ui-reference.md`).
 
 Page images have one shipped stage: **rendering**, which produces the PNG the panel shows.
 The second stage - **ColSmol retrieval** - was cut at the end of week 4. It needed a separate CPU

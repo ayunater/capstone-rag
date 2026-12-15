@@ -26,11 +26,17 @@ export default function Conversation({ turns, page, onCite }) {
             {turn.text ? (
               <AnswerText text={turn.text} sources={turn.sources} onCite={openSource} streaming={turn.streaming} />
             ) : (
-              !turn.error && (
+              !turn.error && !turn.stopped && (
                 <div className="ansbody">
                   <p className="thinking">Thinking…</p>
                 </div>
               )
+            )}
+
+            {turn.stopped && (
+              <p className="stopped">
+                Stopped by you. The partial answer is not saved and has no citations.
+              </p>
             )}
 
             {turn.error && <div className="errorbox">{turn.error}</div>}

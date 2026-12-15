@@ -5,6 +5,7 @@ export default function Composer({
   value,
   onChange,
   onSend,
+  onStop,
   onClear,
   busy,
   scope,
@@ -68,16 +69,28 @@ export default function Composer({
           aria-label="Question"
         />
 
-        <button
-          type="button"
-          className="send"
-          onClick={() => onSend(value)}
-          disabled={busy || !value.trim()}
-          title="Ask (Enter)"
-          aria-label="Ask"
-        >
-          <Icon name="send" size={17} />
-        </button>
+        {busy ? (
+          <button
+            type="button"
+            className="send stop"
+            onClick={onStop}
+            title="Stop the answer (Esc)"
+            aria-label="Stop the answer"
+          >
+            <Icon name="stop" size={14} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="send"
+            onClick={() => onSend(value)}
+            disabled={!value.trim()}
+            title="Ask (Enter)"
+            aria-label="Ask"
+          >
+            <Icon name="send" size={17} />
+          </button>
+        )}
       </div>
 
       <div className="statusrow">

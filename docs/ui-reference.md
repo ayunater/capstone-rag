@@ -61,6 +61,10 @@ markers and the enlarged view.
 
 ![History: the saved conversation with its turn count, sources and reopen/delete actions](web-history-31-dec.png)
 
+![Stopped: the partial answer stays on screen with a note that it is not saved and has no citations](web-stopped-02-jan.png)
+
+![The icon at 16 to 128 px on the dark and the white theme](icon-sizes-02-jan.png)
+
 ![First run: LM Studio is unreachable, so the banner names the dead URL and offers a re-check](web-first-run-02-jan.png)
 
 ![Documents: upload and remove your own PDF above the bundled demo library](web-documents-29-dec.png)
@@ -87,10 +91,13 @@ What the 29 and 30 Dec passes changed:
   one can be run again after a restart.
 - **Uploads.** The Documents page can add and remove a user PDF; removal calls
   `DELETE /api/documents` and leaves the demo library intact.
-- **Name and icon.** The window, installer and exe are `pixeloPDF`. The 2 Jan mark is a dark
-  rounded tile with a faint grid, a pixel-art lime `P` built from checkerboard tiles, a white
-  magnifier and a few loose bright pixels, rendered at 1024 px and exported to the 512-px tile,
-  `.ico` and favicon in `assets/` and `web/public/`.
+- **Name and icon.** The window, installer and exe are `pixeloPDF`. The 2 Jan mark is a lime
+  rounded tile with one bold dark `P` and nothing else: the earlier pixel-art tile with a
+  checkerboard page, magnifier and loose pixels turned to noise at 16-32 px, which is the size
+  the window title bar and taskbar actually show. The basic mark is rendered at 1024 px and
+  exported to the 512-px tile, a multi-size `.ico` (16-256 px), the 64-px favicon and the inline
+  `Logo.jsx` used beside the wordmark. `icon-sizes-02-jan.png` shows 16, 24, 32, 48, 64 and
+  128 px on both themes.
 
 | Reference element | 29 Dec window | Next |
 | --- | --- | --- |
