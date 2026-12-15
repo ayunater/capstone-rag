@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { removePdf, fetchSetup, streamAsk, uploadPdf } from './api'
+import { cancelUpload, removePdf, fetchSetup, streamAsk, uploadPdf } from './api'
 import Nav from './components/Nav'
 import EmptyState from './components/EmptyState'
 import Conversation from './components/Conversation'
@@ -79,8 +79,10 @@ export default function App() {
   const [bootError, setBootError] = useState(null)
   const [focusToken, setFocusToken] = useState(0)
   const [now, setNow] = useState(0)
-  const [uploading, setUploading] = useState(false)
+  const [upload, setUpload] = useState(null)
   const [uploadError, setUploadError] = useState(null)
+  const [uploadNotice, setUploadNotice] = useState(null)
+  const uploading = upload !== null
   const [removing, setRemoving] = useState('')
   const [recent, setRecent] = useState(loadRecent)
   const [theme, setTheme] = useState(loadTheme)
@@ -469,18 +471,39 @@ export default function App() {
 
   // -- uploading a PDF -----------------------------------------------------
 
+  const indexLabel = (snapshot) => {
+    if (snapshot.state === 'sending') return 'Sending the PDF to the local API…'
+    if (snapshot.cancelling) return 'Cancelling after the current batch…'
+    const name = snapshot.name || 'the PDF'
+    if (snapshot.stage === 'embedding' && snapshot.total > 0) {
+      return `Indexing ${name}… ${snapshot.percent}% (${snapshot.done}/${snapshot.total} chunks)`
+    }
+    return `Indexing ${name}… reading and chunking`
+  }
+
   const addPdf = useCallback(
     async (file) => {
       if (!file || uploading) return
-      setUploading(true)
+      setRoute('documents')
       setUploadError(null)
+      setUploadNotice(null)
+      setUpload({ name: file.name, state: 'sending', percent: 0, done: 0, total: 0 })
       setStatus({
         text: `Indexing ${file.name}…`,
-        hint: 'chunking and embedding on this machine',
+        hint: 'sending the PDF to the local API',
         tone: 'idle',
       })
       try {
-        const added = await uploadPdf(file)
+        const added = await uploadPdf(file, {
+          onProgress: (snapshot) => {
+            setUpload(snapshot)
+            setStatus({
+              text: indexLabel(snapshot),
+              hint: 'chunking and embedding on this machine',
+              tone: 'idle',
+            })
+          },
+        })
         setDocuments(await fetchDocuments())
         setScope(added.id)
         setRoute('documents')
@@ -490,15 +513,44 @@ export default function App() {
           tone: 'ok',
         })
       } catch (error) {
-        setUploadError(String(error.message || error))
-        setRoute('documents')
-        setStatus({ text: 'The PDF was not added.', hint: 'see Documents', tone: 'error' })
+        if (error?.cancelled) {
+          setUploadNotice('Indexing cancelled. Nothing was added.')
+          setStatus({
+            text: 'Indexing cancelled.',
+            hint: 'nothing was added · the demo library is unchanged',
+            tone: 'idle',
+          })
+        } else {
+          setUploadError(String(error.message || error))
+          setRoute('documents')
+          setStatus({ text: 'The PDF was not added.', hint: 'see Documents', tone: 'error' })
+        }
       } finally {
-        setUploading(false)
+        setUpload(null)
       }
     },
     [uploading],
   )
+
+  const stopUpload = useCallback(async () => {
+    if (!upload?.job || upload.cancelling) return
+    setUpload((previous) =>
+      previous ? { ...previous, cancelling: true } : previous,
+    )
+    setStatus({
+      text: 'Cancelling after the current batch…',
+      hint: 'the PDF is removed when indexing stops',
+      tone: 'idle',
+    })
+    try {
+      await cancelUpload(upload.job)
+    } catch (error) {
+      setUploadError(String(error.message || error))
+      setUpload((previous) =>
+        previous ? { ...previous, cancelling: false } : previous,
+      )
+    }
+  }, [upload])
 
   const choosePdf = () => {
     if (!uploading) filePicker.current?.click()
@@ -601,9 +653,12 @@ export default function App() {
             <Documents
               documents={documents}
               uploading={uploading}
+              upload={upload}
               removing={removing}
               error={uploadError}
+              notice={uploadNotice}
               onAddPdf={choosePdf}
+              onCancelUpload={stopUpload}
               onAsk={scopeTo}
               onRemove={removeDocument}
             />

@@ -128,12 +128,18 @@ def add_pdf(
         )
 
     chunk_file = write_jsonl(chunks, index_path(document, root=chunks_root))
-    vector_index, status = embed.build_file(
-        chunk_file,
-        out_dir=vectors_root,
-        force=force,
-        progress=progress,
-    )
+    try:
+        vector_index, status = embed.build_file(
+            chunk_file,
+            out_dir=vectors_root,
+            force=force,
+            progress=progress,
+        )
+    except Exception:
+        # A cancelled or failed embedding must not leave an orphan chunk file
+        # behind; vectors are only written once every batch succeeded.
+        chunk_file.unlink(missing_ok=True)
+        raise
 
     entry = {
         "path": str(source.resolve()),

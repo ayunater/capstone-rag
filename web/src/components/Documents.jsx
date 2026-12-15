@@ -1,8 +1,33 @@
 import { Icon } from './Icons'
 
-export default function Documents({ documents, uploading, removing, error, onAddPdf, onAsk, onRemove }) {
+function uploadStage(upload) {
+  if (!upload) return ''
+  if (upload.state === 'sending') return 'Sending the PDF to the local API…'
+  if (upload.cancelling) {
+    return 'Stopping after the current chunk batch; the saved copy will be removed.'
+  }
+  if (upload.stage === 'embedding' && upload.total > 0) {
+    return `${upload.done.toLocaleString()} of ${upload.total.toLocaleString()} chunks embedded on this machine`
+  }
+  return 'Reading and chunking the PDF…'
+}
+
+export default function Documents({
+  documents,
+  uploading,
+  upload,
+  removing,
+  error,
+  notice,
+  onAddPdf,
+  onCancelUpload,
+  onAsk,
+  onRemove,
+}) {
   const demo = documents.filter((doc) => doc.demo)
   const mine = documents.filter((doc) => !doc.demo)
+  const percent = upload?.total > 0 ? upload.percent : null
+  const percentLabel = percent !== null ? `${percent}%` : '…'
 
   return (
     <div className="docspage">
@@ -16,14 +41,55 @@ export default function Documents({ documents, uploading, removing, error, onAdd
         </div>
         <button type="button" className="primary" onClick={onAddPdf} disabled={uploading}>
           {uploading ? <span className="spinner light" /> : <Icon name="plus" size={16} />}
-          {uploading ? 'Indexing…' : 'Add PDF'}
+          {uploading ? `Indexing ${percentLabel}` : 'Add PDF'}
         </button>
       </header>
+
+      {uploading && upload && (
+        <div className="uploadprogress" role="status" aria-live="polite">
+          <div className="uploadprogresshead">
+            <strong>{upload.name || 'PDF'}</strong>
+            <span>
+              {upload.cancelling ? 'stopping' : percent !== null ? `${percent}%` : 'starting'}
+            </span>
+          </div>
+          <div
+            className="progressbar"
+            role="progressbar"
+            aria-label="Indexing progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent ?? undefined}
+          >
+            <span
+              className={percent === null ? 'pending' : ''}
+              style={{ width: percent === null ? '12%' : `${percent}%` }}
+            />
+          </div>
+          <div className="uploadprogressfoot">
+            <span>{uploadStage(upload)}</span>
+            <button
+              type="button"
+              className="cancelupload"
+              onClick={onCancelUpload}
+              disabled={!upload.job || upload.cancelling}
+            >
+              {upload.cancelling ? 'Cancelling…' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="uploaderror">
           <strong>The PDF was not added.</strong>
           <span>{error}</span>
+        </div>
+      )}
+
+      {notice && !error && !uploading && (
+        <div className="uploadnotice" role="status">
+          {notice}
         </div>
       )}
 
@@ -54,7 +120,7 @@ export default function Documents({ documents, uploading, removing, error, onAdd
           disabled={uploading}
         >
           {uploading ? <span className="spinner" /> : <Icon name="plus" size={18} />}
-          <strong>{uploading ? 'Indexing the PDF…' : 'Add a PDF'}</strong>
+          <strong>{uploading ? `Indexing the PDF ${percentLabel}` : 'Add a PDF'}</strong>
           {!uploading && (
             <span>
               Chunked and embedded on this machine. The demo library keeps working and can still

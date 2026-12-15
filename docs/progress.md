@@ -32,7 +32,10 @@ pywebview in a WebView2 window (`src/desktop.py`): nav, greeting with real quest
 sheet, streamed chat, source rows with page pills, a cited-page pane and its enlarged viewer.
 From 28 Dec the plus in the nav and the Documents page add a PDF through `POST /api/upload`;
 the upload is saved under `index/uploads`, embedded on this machine and listed beside the
-bundled demo library rather than replacing it. History became a real page on 31 Dec; the clean-machine install is next. On 2 Jan the
+bundled demo library rather than replacing it. Since week 4 the upload runs as a background
+job: the window polls `GET /api/upload/status`, shows percent and chunks embedded, and
+`POST /api/upload/cancel` stops it after the current embedding batch and removes the saved
+copy and partial chunk file. History became a real page on 31 Dec; the clean-machine install is next. On 2 Jan the
 model backend moved from Ollama to LM Studio and the corpus was re-embedded; LM Studio serves an
 OpenAI-compatible API on the same machine. ColSmol was cut from scope at the end of week 4 and is
 recorded as a known limit, not as pending work.
@@ -55,15 +58,19 @@ recorded as a known limit, not as pending work.
 | `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
 | `src/answer.py` | 422 | retrieved pages, numbered and labelled with their manifest title, become the prompt; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
 | `src/chat.py` | 197 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
-| `src/library.py` | 232 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals |
+| `src/library.py` | 238 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals; a failed or cancelled embedding removes its chunk file |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 931 | the window's seam: health with an app marker and version (read from `VERSION`), documents with a demo/user flag, suggestions filtered to documents actually in the index, `POST /api/ask` as newline-delimited JSON (a closed reader raises `ClientGone` so the model stream closes), `POST /api/upload` (raw PDF bytes, saved then indexed), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
+| `src/server.py` | 1155 | the window's seam: health with an app marker and version (read from `VERSION`), documents with a demo/user flag, suggestions filtered to documents actually in the index, `POST /api/ask` as newline-delimited JSON (a closed reader raises `ClientGone` so the model stream closes), uploads as a background job (`POST /api/upload` returns 202 with a job id, `GET /api/upload/status?job=...` reports stage/done/total/percent, `POST /api/upload/cancel` stops between batches and removes the saved copy, one upload at a time), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
 | `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
-| `web/` | 4,884 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button, streamed conversation with clickable `[n]` and a Stop button (or Escape) that cancels the generation and keeps the partial text marked not saved, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), first-run LM Studio banner; black and white terminal themes |
+| `web/` | 4,822 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button and a progress bar with percentage, chunks embedded and a Cancel button while indexing, streamed conversation with clickable `[n]` and a Stop button (or Escape) that cancels the generation and keeps the partial text marked not saved, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), first-run LM Studio banner; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
-| `tests/` | 15 test files | 219 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library, evaluation, page rendering, prompt titles, the LM Studio transport (including timeouts), and the loopback API, including upload, removal, a closed reader, the first-run setup probe, settings validation and log setup |
-| `data/sources.json` | — | the manifest: 8 documents, licences, page ranges |
+| `tests/` | 16 test files | 227 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library (including cleanup after a cancelled embedding), evaluation, page rendering, prompt titles, the LM Studio transport (including timeouts), version/packaging honesty (one `VERSION`, non-bundled PDFs and index files left out of the installer), and the loopback API, including upload progress, cancel cleanup, a second upload refused while one runs, removal, a closed reader, the first-run setup probe, settings validation, suggestion filtering and log setup |
+| `data/sources.json` | — | the manifest: 8 documents, licences, page ranges, and `bundle: false` on the four OSTEP chapters |
+| `LICENSE`, `THIRD_PARTY.md` | — | MIT for the project code; per-document terms and sources, including why OSTEP is not redistributed in the installer |
+| `scripts/fetch_ostep.py` | 82 | downloads the four free OSTEP chapters from the official URLs into `data/pdfs/` for a local checkout |
+| `scripts/make_source_zip.py` | 94 | clean submission zip from `git ls-files`; rejects build, cache, venv, local PDF and `.env` paths |
+| `web/scripts/upload-check.mjs` | 105 | Edge check for upload progress, Cancel cleanup and a successful add/remove |
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
 | `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
@@ -482,11 +489,15 @@ the before-and-after numbers can be watched in the window as well as the termina
   means. It was measured on one two-turn session; a follow-up that starts with a pronoun but
   no continuation word ("it?") can still retrieve the wrong pages. The history block helps
   the answer but cannot fix retrieval on its own.
-- Importing a user PDF is synchronous. A few pages take seconds; a 500-page text PDF takes
-  minutes. The window shows an "Indexing…" state and refuses a second upload while one runs,
-  but there is no percentage and no cancel, and a failure is reported only at the end. An
-  uploaded PDF can be removed from the Documents page; the demo library is refused. Scanned
-  PDFs are still refused rather than OCR'd.
+- Indexing a user PDF runs in a background thread; the window polls status every 300 ms,
+  shows the percentage and chunks embedded, and refuses a second upload while one runs (409).
+  Cancel is checked between embedding batches, not inside the in-flight HTTP request, so it
+  takes effect after the current batch finishes; the saved copy and any chunk file are removed,
+  and a cancel that arrives after the last batch also removes the registry entry. Tested through
+  Edge on a synthetic 120-page PDF (360 chunks); a real 500-page PDF's total time and cancel
+  latency were not measured. A failure is reported at the end of the job; an uploaded PDF can
+  be removed from the Documents page and the demo library is refused. Scanned PDFs are still
+  refused rather than OCR'd.
 - Answer quality is not measured either. Nine questions have been run end to end: seven
   answered with citations, one refused, one answered confidently about the wrong document
   (the typo/diagram case above). There is no hallucination rate yet, and a 4B model can

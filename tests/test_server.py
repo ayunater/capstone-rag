@@ -6,6 +6,7 @@ import http.client
 import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -437,10 +438,42 @@ class ServerTest(unittest.TestCase):
         connection.close()
         return response.status, payload
 
+    def get_json(self, port: int, path: str):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection.request("GET", path)
+        response = connection.getresponse()
+        payload = json.loads(response.read() or b"{}")
+        connection.close()
+        return response.status, payload
+
+    def post_json(self, port: int, path: str, body: dict):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection.request(
+            "POST",
+            path,
+            body=json.dumps(body),
+            headers={"Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read() or b"{}")
+        connection.close()
+        return response.status, payload
+
+    def wait_upload(self, port: int, job: str, timeout: float = 5.0) -> dict:
+        deadline = time.monotonic() + timeout
+        snapshot: dict = {}
+        while time.monotonic() < deadline:
+            status, snapshot = self.get_json(port, f"/api/upload/status?job={job}")
+            self.assertEqual(status, 200)
+            if snapshot.get("state") != "running":
+                return snapshot
+            time.sleep(0.02)
+        self.fail(f"upload job did not finish: {snapshot}")
+
     def test_upload_saves_the_pdf_then_indexes_that_copy(self) -> None:
         seen: list[Path] = []
 
-        def add(path: Path):
+        def add(path: Path, progress=None):
             seen.append(Path(path))
             return SimpleNamespace(doc_id="my-paper", page_count=4), 9, "built"
 
@@ -448,9 +481,12 @@ class ServerTest(unittest.TestCase):
         status, payload = self.post_upload(
             port, "..\\my paper.pdf", b"%PDF-1.7\nfake body\n"
         )
-        self.assertEqual(status, 201)
+        self.assertEqual(status, 202)
+        self.assertIn("job", payload)
+        final = self.wait_upload(port, payload["job"])
+        self.assertEqual(final["state"], "done")
         self.assertEqual(
-            payload,
+            final["result"],
             {"id": "my-paper", "pages": 4, "chunks": 9, "status": "built"},
         )
         self.assertEqual(len(seen), 1)
@@ -459,12 +495,99 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(seen[0].is_file())
 
         # A second file with the same name must not overwrite the first one.
-        status, _ = self.post_upload(port, "my paper.pdf", b"%PDF-1.7\nanother\n")
-        self.assertEqual(status, 201)
+        status, payload = self.post_upload(port, "my paper.pdf", b"%PDF-1.7\nanother\n")
+        self.assertEqual(status, 202)
+        final = self.wait_upload(port, payload["job"])
+        self.assertEqual(final["state"], "done")
         self.assertEqual(seen[1].name, "my paper (2).pdf")
 
+    def test_upload_reports_progress_and_refuses_a_second_job(self) -> None:
+        release = threading.Event()
+        started = threading.Event()
+
+        def add(path: Path, progress=None):
+            progress(1, 4)
+            started.set()
+            self.assertTrue(release.wait(5))
+            progress(4, 4)
+            return SimpleNamespace(doc_id="my-paper", page_count=2), 4, "built"
+
+        port, uploads = self.upload_server(add)
+        status, payload = self.post_upload(port, "big.pdf", b"%PDF-1.7\nx\n")
+        self.assertEqual(status, 202)
+        job = payload["job"]
+        self.assertTrue(started.wait(5))
+
+        # Polling answers while the worker is still blocked inside add().
+        status, snapshot = self.get_json(port, f"/api/upload/status?job={job}")
+        self.assertEqual(status, 200)
+        self.assertEqual(snapshot["state"], "running")
+        self.assertEqual(snapshot["stage"], "embedding")
+        self.assertEqual(
+            (snapshot["done"], snapshot["total"], snapshot["percent"]), (1,4,25)
+        )
+
+        # Only one job may index at a time.
+        status, payload = self.post_upload(port, "other.pdf", b"%PDF-1.7\ny\n")
+        self.assertEqual(status, 409)
+        self.assertIn("still indexing", payload["error"])
+        self.assertFalse((uploads / "other.pdf").exists())
+
+        release.set()
+        final = self.wait_upload(port, job)
+        self.assertEqual(final["state"], "done")
+        self.assertEqual(final["percent"], 100)
+        self.assertEqual(
+            final["result"],
+            {"id": "my-paper", "pages": 2, "chunks": 4, "status": "built"},
+        )
+        # The gate is released before "done" becomes visible, so the next
+        # upload starts immediately.
+        status, payload = self.post_upload(port, "other.pdf", b"%PDF-1.7\ny\n")
+        self.assertEqual(status, 202)
+        self.assertEqual(self.wait_upload(port, payload["job"])["state"], "done")
+
+    def test_cancel_stops_indexing_and_removes_the_saved_copy(self) -> None:
+        def add(path: Path, progress=None):
+            for done in range(1, 201):
+                progress(done, 200)
+                time.sleep(0.02)
+            return SimpleNamespace(doc_id="slow-paper", page_count=3), 200, "built"
+
+        port, uploads = self.upload_server(add)
+        status, payload = self.post_upload(port, "slow.pdf", b"%PDF-1.7\nslow\n")
+        self.assertEqual(status, 202)
+        job = payload["job"]
+
+        # Wait until indexing has actually started (first batch reported).
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            _, snapshot = self.get_json(port, f"/api/upload/status?job={job}")
+            if snapshot.get("done", 0) >= 1:
+                break
+            time.sleep(0.01)
+
+        status, cancelled = self.post_json(port, "/api/upload/cancel", {"job": job})
+        self.assertEqual(status, 200)
+        self.assertEqual(cancelled["job"], job)
+        self.assertEqual(cancelled["state"], "running")
+        self.assertTrue(cancelled["cancelling"])
+
+        final = self.wait_upload(port, job, timeout=5)
+        self.assertEqual(final["state"], "cancelled")
+        self.assertIsNone(final["result"])
+        self.assertEqual(list(uploads.iterdir()), [])
+
+        # Cancelling a finished job is a harmless no-op.
+        status, again = self.post_json(port, "/api/upload/cancel", {"job": job})
+        self.assertEqual(status, 200)
+        self.assertEqual(again["state"], "cancelled")
+        status, missing = self.post_json(port, "/api/upload/cancel", {"job": "nope"})
+        self.assertEqual(status, 404)
+        self.assertIn("no such upload job", missing["error"])
+
     def test_upload_refuses_a_non_pdf_and_removes_a_failed_copy(self) -> None:
-        def add(path: Path):
+        def add(path: Path, progress=None):
             raise LibraryError("no extractable text")
 
         port, uploads = self.upload_server(add)
@@ -473,8 +596,10 @@ class ServerTest(unittest.TestCase):
         self.assertIn("not a PDF", payload["error"])
 
         status, payload = self.post_upload(port, "notes.pdf", b"%PDF-1.7\nempty\n")
-        self.assertEqual(status, 400)
-        self.assertIn("extractable text", payload["error"])
+        self.assertEqual(status, 202)
+        final = self.wait_upload(port, payload["job"])
+        self.assertEqual(final["state"], "error")
+        self.assertIn("extractable text", final["error"])
         self.assertEqual(list(uploads.iterdir()), [])
 
         status, payload = self.post_upload(port, "notes.txt", b"%PDF-1.7\nx\n")

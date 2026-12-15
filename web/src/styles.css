@@ -1623,6 +1623,95 @@ code {
   margin-top: 20px;
 }
 
+.uploadnotice {
+  margin-top: 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.uploadprogress {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.uploadprogresshead,
+.uploadprogressfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.uploadprogresshead strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uploadprogresshead span {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.progressbar {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--code);
+}
+
+.progressbar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-fill);
+  box-shadow: var(--glow-fill);
+  transition: width 0.25s linear;
+}
+
+.progressbar span.pending {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.uploadprogressfoot span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cancelupload {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.cancelupload:hover:not(:disabled) {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.cancelupload:disabled {
+  opacity: 0.55;
+}
+
 .docsection {
   margin-top: 34px;
 }
@@ -1868,7 +1957,8 @@ code {
   .caret,
   .pulse,
   .thumbshim,
-  .spinner {
+  .spinner,
+  .progressbar span.pending {
     animation: none;
   }
 

@@ -63,6 +63,8 @@ markers and the enlarged view.
 
 ![Stopped: the partial answer stays on screen with a note that it is not saved and has no citations](web-stopped-02-jan.png)
 
+![Uploading: a live progress bar, chunks embedded and a Cancel button](web-upload-progress-02-jan.png)
+
 ![The icon at 16 to 128 px on the dark and the white theme](icon-sizes-02-jan.png)
 
 ![First run: LM Studio is unreachable, so the banner names the dead URL and offers a re-check](web-first-run-02-jan.png)
@@ -89,8 +91,10 @@ What the 29 and 30 Dec passes changed:
   carry a `retrieved` pill; an answer with no citations says so.
 - **Recent questions.** The empty state lists the last eight questions from `localStorage`, so
   one can be run again after a restart.
-- **Uploads.** The Documents page can add and remove a user PDF; removal calls
-  `DELETE /api/documents` and leaves the demo library intact.
+- **Uploads.** The Documents page can add and remove a user PDF; indexing runs in a
+  background job and the page shows a progress bar, percentage and chunks embedded beside a
+  **Cancel** button that stops after the current batch and removes the saved copy. Removal
+  calls `DELETE /api/documents` and leaves the demo library intact.
 - **Name and icon.** The window, installer and exe are `pixeloPDF`. The 2 Jan mark is a lime
   rounded tile with one bold dark `P` and nothing else: the earlier pixel-art tile with a
   checkerboard page, magnifier and loose pixels turned to noise at 16-32 px, which is the size
@@ -110,11 +114,12 @@ What the 29 and 30 Dec passes changed:
 | Tag icons | definition, figure and table icons on the cards | — |
 | Floating composer with scope inside it | detached composer with the scope select inside it | week 6, once typing `@doc` replaces the select |
 | Answer text with the cited page beside it | done; `[n]` markers and source rows swap the pane, and the page opens enlarged | — |
-| Add a file from the input row | plus in the nav and on the documents card, plus an Add PDF button on Documents; a picked PDF is copied to `index/uploads`, embedded on this machine and listed under **Your PDFs** above the demo library; uploaded rows have a remove button | upload progress and cancel |
+| Add a file from the input row | plus in the nav and on the documents card, plus an Add PDF button on Documents; a picked PDF is copied to `index/uploads`, embedded on this machine and listed under **Your PDFs** above the demo library; uploaded rows have a remove button, with a live progress bar and a Cancel button while indexing | — |
 
 Three things the screenshots hide: long conversations scroll inside the work column, the page
-pane scrolls a tall page rather than shrinking it, and an upload blocks on embedding (the
-spinner is honest about the wait, but there is no percentage). All three need a HiDPI and a
+pane scrolls a tall page rather than shrinking it, and the upload progress percentage was
+measured on a synthetic 120-page PDF (360 chunks), not a real 500-page file; Cancel is checked
+between embedding batches, not inside the in-flight request. Those need a HiDPI and a
 large-file check later.
 
 The gap is narrower than it was, but it is still a gap. History and Settings are real pages and

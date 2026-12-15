@@ -58,6 +58,26 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(entry["sha256"], document.sha256)
         self.assertEqual(Path(entry["path"]), pdf.resolve())
 
+    def test_a_cancelled_embedding_leaves_no_chunk_file_or_registry_entry(self) -> None:
+        pdf = make_pdf(self.tmp / "my-paper.pdf", ["alpha " * 600])
+
+        def cancel(chunk_file, *, progress=None, **kwargs):
+            progress(1, 2)
+            raise RuntimeError("cancelled")
+
+        with mock.patch("src.library.embed.build_file", side_effect=cancel):
+            with self.assertRaises(RuntimeError):
+                library.add_pdf(
+                    pdf,
+                    chunks_root=self.chunks,
+                    vectors_root=self.vectors,
+                    registry_root=self.registry,
+                    progress=lambda done, total: None,
+                )
+
+        self.assertEqual(list(self.chunks.glob("*.jsonl")), [])
+        self.assertEqual(library.read_registry(self.registry), {})
+
     def test_adding_the_same_bytes_twice_keeps_one_entry(self) -> None:
         pdf = make_pdf(self.tmp / "paper.pdf", ["alpha " * 600])
 

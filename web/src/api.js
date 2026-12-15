@@ -8,7 +8,11 @@ function apiHeaders(extra = {}) {
 
 // Upload a PDF as raw bytes. The name travels in the query string, so the
 // server needs no multipart parser (Python 3.14 no longer ships `cgi`).
-export async function uploadPdf(file) {
+//
+// The server answers 202 with an indexing job, then embeds in a background
+// thread; this function polls /api/upload/status and hands each snapshot to
+// `onProgress`. Terminal states are `done`, `cancelled` and `error`.
+export async function uploadPdf(file, { onProgress } = {}) {
   const response = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, {
     method: 'POST',
     headers: apiHeaders({ 'Content-Type': 'application/pdf' }),
@@ -17,6 +21,41 @@ export async function uploadPdf(file) {
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
     throw new Error(payload.error || `the upload returned ${response.status}`)
+  }
+  let snapshot = payload
+  onProgress?.(snapshot)
+  const job = snapshot.job
+  if (!job) throw new Error('the server did not return an upload job')
+
+  while (snapshot.state === 'running') {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const poll = await fetch(`/api/upload/status?job=${encodeURIComponent(job)}`)
+    const next = await poll.json().catch(() => ({}))
+    if (!poll.ok) {
+      throw new Error(next.error || `the upload status returned ${poll.status}`)
+    }
+    snapshot = next
+    onProgress?.(snapshot)
+  }
+
+  if (snapshot.state === 'done') return snapshot.result
+  if (snapshot.state === 'cancelled') {
+    const error = new Error('Indexing was cancelled.')
+    error.cancelled = true
+    throw error
+  }
+  throw new Error(snapshot.error || 'the upload failed')
+}
+
+export async function cancelUpload(job) {
+  const response = await fetch('/api/upload/cancel', {
+    method: 'POST',
+    headers: apiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ job }),
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(payload.error || `the cancel returned ${response.status}`)
   }
   return payload
 }

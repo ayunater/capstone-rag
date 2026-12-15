@@ -67,6 +67,10 @@ class ClientGone(Exception):
     """
 
 
+class UploadCancelled(Exception):
+    """The user cancelled indexing between embedding batches."""
+
+
 def document_overview() -> list[dict]:
     """Indexed documents with the number of distinct pages in the index.
 
@@ -231,6 +235,13 @@ class Api:
         self._documents: list[dict] | None = None
         self._lock = threading.RLock()
         self._settings_lock = threading.Lock()
+        # One indexing job at a time writes into the index/library registry.
+        # Uploads run in a worker thread; the window polls status and can ask
+        # the job to stop between embedding batches.
+        self._upload_gate = threading.Lock()
+        self._job_lock = threading.Lock()
+        self._jobs: dict[str, dict] = {}
+        self._job_cancels: dict[str, threading.Event] = {}
 
     # -- reads -----------------------------------------------------------
 
@@ -372,13 +383,11 @@ class Api:
                 if hasattr(session, "index"):
                     session.index = index
 
-    def upload(self, filename: str, data: bytes) -> dict:
-        """Save a browser upload and index it beside the demo library.
+    def _save_upload(self, filename: str, data: bytes) -> Path:
+        """Validate the bytes, save them under ``index/uploads`` and return the path.
 
-        The file is stored under ``index/uploads`` before it is embedded, because
-        ``add_pdf`` records the path it was given and page rendering reopens that
-        path later. Nothing in the demo corpus is touched: ``add_pdf`` only adds
-        a chunk file and a registry entry.
+        The copy is made before embedding because ``add_pdf`` records the path it
+        was given and page rendering reopens that path later.
         """
         if not data:
             raise ApiError("the uploaded file is empty", status=400)
@@ -392,6 +401,16 @@ class Api:
         uploads = paths.ensure(Path(self._uploads()))
         target = _free_name(uploads / name)
         target.write_bytes(data)
+        return target
+
+    def upload(self, filename: str, data: bytes) -> dict:
+        """Save a browser upload and index it synchronously (helper/tests).
+
+        The window uses :meth:`start_upload`, which runs the same indexing in a
+        worker thread and reports progress. Nothing in the demo corpus is
+        touched: ``add_pdf`` only adds a chunk file and a registry entry.
+        """
+        target = self._save_upload(filename, data)
         try:
             document, chunks, status = self._add(target)
         except (library.LibraryError, PdfError, embed.EmbedError) as exc:
@@ -405,6 +424,200 @@ class Api:
             "chunks": chunks,
             "status": status,
         }
+
+    def _job_snapshot(self, job: dict) -> dict:
+        return {
+            "job": job["id"],
+            "name": job["name"],
+            "state": job["state"],
+            "stage": job["stage"],
+            "done": job["done"],
+            "total": job["total"],
+            "percent": job["percent"],
+            "cancelling": job["cancelling"],
+            "result": job["result"],
+            "error": job["error"],
+        }
+
+    def _prune_jobs_locked(self) -> None:
+        """Keep the job table small; finished jobs are only needed long enough to poll."""
+        while len(self._jobs) > 24:
+            old = next(
+                (job_id for job_id, job in self._jobs.items() if job["state"] != "running"),
+                None,
+            )
+            if old is None:
+                break
+            self._jobs.pop(old, None)
+            self._job_cancels.pop(old, None)
+
+    def start_upload(self, filename: str, data: bytes) -> dict:
+        """Save the upload, start indexing in the background, return the job.
+
+        Only one upload indexes at a time so two jobs cannot interleave writes
+        to the library registry and index caches. The returned snapshot can be
+        polled with :meth:`upload_status` or stopped with :meth:`cancel_upload`.
+        """
+        if not self._upload_gate.acquire(blocking=False):
+            raise ApiError(
+                "another PDF is still indexing; wait for it to finish or cancel it",
+                status=409,
+            )
+        target: Path | None = None
+        job_id: str | None = None
+        cancel = threading.Event()
+        try:
+            target = self._save_upload(filename, data)
+            job_id = secrets.token_urlsafe(9)
+            with self._job_lock:
+                self._prune_jobs_locked()
+                job = {
+                    "id": job_id,
+                    "name": target.name,
+                    "state": "running",
+                    "stage": "reading",
+                    "done": 0,
+                    "total": 0,
+                    "percent": 0,
+                    "cancelling": False,
+                    "result": None,
+                    "error": None,
+                }
+                self._jobs[job_id] = job
+                self._job_cancels[job_id] = cancel
+                snapshot = self._job_snapshot(job)
+            threading.Thread(
+                target=self._run_upload,
+                args=(job_id, target, cancel),
+                daemon=True,
+            ).start()
+            log.info("upload job %s started for %s", job_id, target.name)
+            return snapshot
+        except Exception:
+            if target is not None:
+                target.unlink(missing_ok=True)
+            if job_id is not None:
+                with self._job_lock:
+                    self._jobs.pop(job_id, None)
+                    self._job_cancels.pop(job_id, None)
+            self._upload_gate.release()
+            raise
+
+    def upload_status(self, job_id: str) -> dict:
+        if not job_id:
+            raise ApiError("a job id is required", status=400)
+        with self._job_lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise ApiError("no such upload job", status=404)
+            return self._job_snapshot(job)
+
+    def cancel_upload(self, job_id: str) -> dict:
+        """Ask a running job to stop; it ends after the current embedding batch."""
+        if not job_id:
+            raise ApiError("a job id is required", status=400)
+        with self._job_lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise ApiError("no such upload job", status=404)
+            if job["state"] == "running":
+                job["cancelling"] = True
+                event = self._job_cancels.get(job_id)
+                if event is not None:
+                    event.set()
+                log.info("upload job %s asked to cancel", job_id)
+            return self._job_snapshot(job)
+
+    def _run_upload(
+        self, job_id: str, target: Path, cancel: threading.Event
+    ) -> None:
+        """Worker thread: call ``add_pdf`` with a progress callback that can stop."""
+        released = False
+
+        def finish(**changes) -> None:
+            nonlocal released
+            # Release the upload gate before publishing the terminal state, so
+            # a client that sees "done" can immediately start the next upload.
+            if not released:
+                released = True
+                self._upload_gate.release()
+            with self._job_lock:
+                job = self._jobs.get(job_id)
+                if job is not None:
+                    job.update(**changes)
+                self._job_cancels.pop(job_id, None)
+
+        def progress(done: int, total: int) -> None:
+            with self._job_lock:
+                job = self._jobs.get(job_id)
+                if job is not None:
+                    job["stage"] = "embedding"
+                    job["done"] = int(done)
+                    job["total"] = int(total)
+                    job["percent"] = (
+                        int(round(100 * int(done) / int(total))) if total else 0
+                    )
+            if cancel.is_set():
+                raise UploadCancelled()
+
+        try:
+            try:
+                document, chunks, status = self._add(target, progress=progress)
+            except UploadCancelled:
+                target.unlink(missing_ok=True)
+                log.info("upload job %s cancelled; saved copy removed", job_id)
+                finish(state="cancelled", stage="cancelled", error=None)
+                return
+            except (library.LibraryError, PdfError, embed.EmbedError) as exc:
+                target.unlink(missing_ok=True)
+                log.info("upload job %s refused: %s", job_id, exc)
+                finish(state="error", stage="failed", error=str(exc))
+                return
+            except Exception as exc:
+                target.unlink(missing_ok=True)
+                log.exception("upload job %s failed", job_id)
+                finish(
+                    state="error",
+                    stage="failed",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                return
+
+            if cancel.is_set():
+                # Cancel arrived while the last batch was being saved. Undo the
+                # registry/chunk/vector entries and the saved copy so a cancelled
+                # upload leaves nothing behind.
+                try:
+                    self._remove(document.doc_id)
+                except Exception:
+                    log.exception(
+                        "upload job %s could not undo a late cancel", job_id
+                    )
+                self._drop_upload(str(target))
+                log.info("upload job %s cancelled at the end; removed", job_id)
+                finish(state="cancelled", stage="cancelled", error=None)
+                return
+
+            self._reload_library()
+            payload = {
+                "id": document.doc_id,
+                "pages": document.page_count,
+                "chunks": chunks,
+                "status": status,
+            }
+            finish(
+                state="done",
+                stage="done",
+                done=1,
+                total=1,
+                percent=100,
+                result=payload,
+            )
+            log.info("upload job %s done: %s", job_id, document.doc_id)
+        finally:
+            if not released:
+                released = True
+                self._upload_gate.release()
 
     def remove(self, doc_id: str) -> dict:
         """Remove a PDF added from the window; the bundled corpus is refused."""
@@ -642,6 +855,10 @@ def make_handler(
                 if path == "/api/setup":
                     self._json(api.test_models())
                     return
+                if path == "/api/upload/status":
+                    job_id = (parse_qs(parsed.query).get("job") or [""])[0]
+                    self._json(api.upload_status(job_id))
+                    return
                 if path == "/api/page":
                     query = parse_qs(parsed.query)
                     doc_id = (query.get("doc") or [""])[0]
@@ -683,13 +900,20 @@ def make_handler(
             if parsed.path == "/api/upload":
                 self._upload(parsed)
                 return
-            if parsed.path in {"/api/settings", "/api/test", "/api/logs/open"}:
+            if parsed.path in {
+                "/api/settings",
+                "/api/test",
+                "/api/logs/open",
+                "/api/upload/cancel",
+            }:
                 try:
                     payload = self._read_json()
                     if parsed.path == "/api/settings":
                         self._json(api.write_settings(payload.get("changes")))
                     elif parsed.path == "/api/test":
                         self._json(api.test_models())
+                    elif parsed.path == "/api/upload/cancel":
+                        self._json(api.cancel_upload(str(payload.get("job") or "")))
                     else:
                         self._json(api.open_logs())
                 except ApiError as exc:
@@ -821,11 +1045,11 @@ def make_handler(
                 return
 
             try:
-                payload = api.upload(name, data)
+                payload = api.start_upload(name, data)
             except ApiError as exc:
                 self._json({"error": str(exc)}, status=exc.status)
                 return
-            self._json(payload, status=201)
+            self._json(payload, status=202)
 
         def _static(self, path: str) -> None:
             if static_dir is None:
