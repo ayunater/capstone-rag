@@ -76,6 +76,9 @@ recorded as a known limit, not as pending work.
 | `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
 | `scripts/setup-vision.bat` | 60 | unused after the ColSmol cut; kept so the decision can be revisited |
 | `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
+| `scripts/run_hand_score.py` | 165 | runs the fixed 24-answer set (every answerable question) through `evaluate(..., answers=True)` and writes raw answers, sources and latency for hand scoring; it never labels an answer |
+| `docs/eval/hand-score-02-jan.md` | — | hand-scored answer-quality results (2 Jan): per-question scores and reasons, counts by tag, full answers |
+| `docs/eval/hand-score-02-jan.json` | — | raw answers from that run: evidence note, retrieved and cited pages, latency, full answer |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 selected pages (1,706 with text),
 5,988 chunks**, 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
@@ -270,7 +273,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 224 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 227 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -404,15 +407,46 @@ whether a cited page was expected and whether absent-topic questions were refuse
 | refusal | 0 | — | — | — | — | 5/5 |
 | **overall** | **24** | **11/24 (46%)** | **24/24 (100%)** | **0.69** | **24/24** | **5/5** |
 
-The honest headline is Hit@1 46%, not Hit@5 100%: every expected page was somewhere in
-the prompt, but another page was ranked first in 13 of 24 cases. The figure tag is the clearest
-pattern — 0/3 at rank 1, rank 2 every time: "states" pulls TCP connection states, and the OSI
-question's canonical picture is p32 while the layer names run through p33. Both answers still
-cited an expected page, so the model saw the material even when the ranking was not ideal. For
-q08 the answer reconstructs six layer names from text and says the physical layer is not named;
-the complete stack is only in the figure, which is the page-image case. Retrieval takes 40–540 ms;
-a streamed answer takes about 13 s on CPU. This is the before column for the 19 Dec milestone.
-A second tagger is still open, so it is a baseline, not a final score.
+For this frozen Ollama pass the honest headline is Hit@1 46%, not Hit@5 100%: every expected
+page was somewhere in the prompt, but another page was ranked first in 13 of 24 cases. The
+figure tag is the clearest pattern — 0/3 at rank 1, rank 2 every time: "states" pulls TCP
+connection states, and the OSI question's canonical picture is p32 while the layer names run
+through p33. Both answers still cited an expected page, so the model saw the material even when
+the ranking was not ideal. For q08 the answer reconstructs six layer names from text and says
+the physical layer is not named; the complete stack is only in the figure, which is the
+page-image case. Retrieval takes 40–540 ms; a streamed answer takes about 13 s on CPU. This is
+the before column for the 19 Dec milestone. A second tagger is still open, so it is a baseline,
+not a final score.
+
+After the LM Studio re-embed, the retrieval-only re-run on the same 29 questions gave **24/24
+inside the top 5, 12/24 at rank 1 (Hit@1 50%) and MRR 0.69** (`docs/eval/phase1-text.md`); the 2
+Jan 24-answer run below also put an expected page first in 12 of 24.
+
+### Hand-scored answers, 2 Jan 2027
+
+The Phase 1 table scores citations, not prose. The fixed 24-answer set — every answerable question in
+`data/questions.jsonl` (q01–q13, q16–q26), with the five refusal questions excluded — was run through
+the current LM Studio build (`qwen3.5-4b`, top 5 pages, hybrid, the default `ask()` call) and each
+answer was read against its evidence note in `docs/eval/ground-truth.md`:
+
+- **20 correct, 4 partly, 0 wrong** out of 24. All 24 cited at least one expected page, so the
+  citation column above stays 24/24; the prose is fully correct in 20 of 24. The retrieved lists
+  put an expected page first in 12 of 24.
+- Partly: **q05** gives the loading step but omits the stack, heap and I/O setup and the jump to
+  main() from p5; **q09** replaces Running→Blocked with an impossible Ready→Blocked transition and
+  drags in TCP state names because those pages ranked higher; **q16** again leads with the
+  relay-circuit sense of race condition from `liec-digital` and gives the correct OS sense only
+  second; **q19** gets the latch states right but never mentions the cross-coupled NOR feedback
+  that is the "how".
+- The 24 answers took 550.7 s in total, mean 22.9 s per answer (13.5–39.8 s) on this machine.
+- The scoring is not blind or independent: the same person wrote the questions, built the system
+  and assigned the scores; it is one model and one run. q16 is the score another grader could
+  reasonably call wrong.
+
+The script is `python scripts/run_hand_score.py --out docs/eval/hand-score-02-jan.json`; it runs
+`evaluate(..., answers=True)` for the 24 answerable questions and saves question, evidence note,
+retrieved and cited pages, latency and full answer. Scores and the complete answers are in
+`docs/eval/hand-score-02-jan.md`.
 
 ## 6. Corpus and licensing
 
@@ -457,7 +491,7 @@ from.
 | 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload → list → remove exercised through the served page; installer not rebuilt after the rename |
 | 30 Dec | **Settings:** replaced the placeholder with a real page — answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **First run:** `GET /api/setup` asks Ollama on launch; when the daemon is down or a model is missing, a banner says so, prints the exact `ollama pull` line and offers Check again, instead of letting the first question fail with an error string. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 199 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer, zoom and first-run screenshots captured with no console errors; the banner was verified by pointing the base URL at a closed port, then the default was restored |
 | 31 Dec | **History:** answers are saved in this browser's `localStorage` as a conversation (question, answer, model, source metadata and thumbnail URLs, no image bytes); the session id is the entry id, so a follow-up replaces its row. The page lists the last 20 with turn and source counts, reopens one with its scope and first cited page, deletes one, or clears the list after a confirm. **Follow-ups:** the rewrite now also requires a question of eight words or fewer, so a long new question that opens with "that" or "so" is no longer prepended with the previous one. **Scope:** ColSmol was cut from the plan and the docs now say so | done, 201 tests; a live answer was saved, survived a reload, reopened with its question and source count, and deleted; no console errors |
-| 2 Jan | **Backend:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the pixel-art tile was redrawn as a basic lime rounded tile with one bold dark `P`, because the detailed mark turned to noise at 16-32 px on the title bar and taskbar; the 1024-px render became the 512-px tile, multi-size `.ico`, favicon and inline `Logo.jsx`, and screenshots were re-taken. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs`, the history reload check and `stop-check.mjs` passed; first-run banner checked against a closed port; 224 tests | done, 224 tests; prompt sources now use the manifest title instead of the slug, with the id as fallback; Stop (or Escape) aborts the stream, the closed reader ends generation and releases the session lock, the partial answer stays marked not saved and out of History, and a question asked before the lock frees waits and retries; a socket timeout names the seconds and the Request timeout setting; the elapsed-seconds label was mixing `Date.now()` with `performance.now()` and showing a nine-digit number, now fixed; screenshots Settings, answer, empty, first-run, History and stopped regenerated; the LM Studio build is slower than Ollama but stayed up **Packaging and licences:** one `VERSION` file (0.2) now feeds the server health/logs and `installer.iss`; OSTEP terms were checked against the official preface (free PDF, copyrighted, link rather than copy) so the four chapters are marked `bundle: false`, excluded with their chunks and vectors from the PyInstaller payload by `src/packaging.py`, and fetched only by the tested `scripts/fetch_ostep.py`; suggestion cards skip documents absent from the index; `LICENSE` (MIT) and `THIRD_PARTY.md` were added. README paths were made generic, `.env.example` was added, and a fresh Python 3.14 venv installed `requirements.txt`, passed all 224 tests and refreshed `requirements.lock.txt`. `scripts/make_source_zip.py` wrote a clean `dist/pixeloPDF-source.zip` (tracked files only, no build/cache/local PDFs). The installer was not rebuilt after these changes and a clean-machine install is still not run. |
+| 2 Jan | **Backend:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the pixel-art tile was redrawn as a basic lime rounded tile with one bold dark `P`, because the detailed mark turned to noise at 16-32 px on the title bar and taskbar; the 1024-px render became the 512-px tile, multi-size `.ico`, favicon and inline `Logo.jsx`, and screenshots were re-taken. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs`, the history reload check and `stop-check.mjs` passed; first-run banner checked against a closed port; 227 tests | done, 227 tests; prompt sources now use the manifest title instead of the slug, with the id as fallback; Stop (or Escape) aborts the stream, the closed reader ends generation and releases the session lock, the partial answer stays marked not saved and out of History, and a question asked before the lock frees waits and retries; a socket timeout names the seconds and the Request timeout setting; the elapsed-seconds label was mixing `Date.now()` with `performance.now()` and showing a nine-digit number, now fixed; screenshots Settings, answer, empty, first-run, History and stopped regenerated; the LM Studio build is slower than Ollama but stayed up **Packaging and licences:** one `VERSION` file (0.2) now feeds the server health/logs and `installer.iss`; OSTEP terms were checked against the official preface (free PDF, copyrighted, link rather than copy) so the four chapters are marked `bundle: false`, excluded with their chunks and vectors from the PyInstaller payload by `src/packaging.py`, and fetched only by the tested `scripts/fetch_ostep.py`; suggestion cards skip documents absent from the index; `LICENSE` (MIT) and `THIRD_PARTY.md` were added. README paths were made generic, `.env.example` was added, and a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite and refreshed `requirements.lock.txt`. `scripts/make_source_zip.py` wrote a clean `dist/pixeloPDF-source.zip` (tracked files only, no build/cache/local PDFs). The installer was not rebuilt after these changes and a clean-machine install is still not run. **Upload progress and cancel:** uploads run as a background job (`POST /api/upload` answers 202, `GET /api/upload/status` reports stage/done/total/percent, `POST /api/upload/cancel` stops between embedding batches); the Documents page shows a progress bar, percent and chunks embedded with a Cancel button, and a cancel removes the saved copy, partial chunk file and any late registry entry; one upload at a time. `web/scripts/upload-check.mjs` drove progress and Cancel in Edge on a synthetic 120-page PDF (360 chunks, 36% at 128/360), then added and removed a small PDF. **Hand-scored answers:** the fixed 24-answer set (every answerable question, five refusal questions excluded) ran on LM Studio `qwen3.5-4b` through `scripts/run_hand_score.py` (550.7 s, mean 22.9 s per answer) and was scored by hand against `docs/eval/ground-truth.md`: 20 correct, 4 partly, 0 wrong; all 24 cited an expected page. Partly: q05 (loading only, no stack/heap/I/O), q09 (Ready→Blocked instead of Running→Blocked), q16 (led with the relay-circuit sense, OS sense second), q19 (states right, cross-coupled NOR feedback omitted). Not blind, one model, one run. 227 tests. |
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
@@ -469,13 +503,19 @@ the before-and-after numbers can be watched in the window as well as the termina
 ## 8. Known limits (say these before an examiner finds them)
 
 - Retrieval has only been measured on 29 questions with hand-checked pages (24 answerable,
-  5 absent-topic). The full set is now in the prompt (24/24 inside top 5), but another page was
-  ranked first in 12 of 24 cases, so Hit@1 is 50% and MRR 0.69. Those questions were written by
+  5 absent-topic). The full set is now in the prompt (24/24 inside top 5). In the frozen Ollama
+  pass another page was ranked first in 13 of 24 cases (Hit@1 46%, MRR 0.69); after the LM Studio
+  re-embed the retrieval-only re-run put an expected page first in 12 of 24 (Hit@1 50%, MRR 0.69),
+  and the 2 Jan 24-answer run's retrieved lists matched that count. Those questions were written by
   the author after reading the corpus, so this is a baseline, not a blind benchmark; an
   independent tagger is still the missing measurement. Five refusals is better than two but
   still small, and q08's OSI answer is reconstructed from p33 prose because the complete stack
-  exists only in the p32 figure. One answered question was wrong on the right page (q16, see
-  finding 14), so citation accuracy alone does not certify an answer. ColSmol was cut: diagrams
+  exists only in the p32 figure. The hand-score baseline on the LM Studio 4B build (2 Jan,
+  `docs/eval/hand-score-02-jan.md`) found 20/24 answers fully correct, 4 partly and 0 wrong; all 24
+  cited an expected page. q05 and q19 left out a major step or mechanism, q09 named a transition
+  that does not exist, and q16 still led with the relay-circuit sense (finding 14), so citation
+  accuracy alone does not certify an answer. The scoring is single-model, single-run and not blind,
+  and the five refusal questions are excluded from it. ColSmol was cut: diagrams
   are readable through the rendered page pane, but they cannot be retrieved by their picture,
   so a question that describes only a figure must still name its topic in words.
 - Ranking is sensitive to wording, and "diagram" used to be the strongest single offender.
@@ -498,11 +538,15 @@ the before-and-after numbers can be watched in the window as well as the termina
   latency were not measured. A failure is reported at the end of the job; an uploaded PDF can
   be removed from the Documents page and the demo library is refused. Scanned PDFs are still
   refused rather than OCR'd.
-- Answer quality is not measured either. Nine questions have been run end to end: seven
-  answered with citations, one refused, one answered confidently about the wrong document
-  (the typo/diagram case above). There is no hallucination rate yet, and a 4B model can
-  misread a source or write a wrong page number in prose; the citation list itself comes
-  from retrieval, not from the generated text.
+- Answer quality now has one hand-scored baseline, not a general measure. On 2 Jan the fixed
+  24-answer set (the five refusal questions excluded) was run on LM Studio `qwen3.5-4b` and read
+  against `docs/eval/ground-truth.md`: 20 correct, 4 partly, 0 wrong, all 24 citing an expected
+  page (`docs/eval/hand-score-02-jan.md`). The partly answers are explained there; there were no
+  wrong or refused answers to answerable questions in that run, the scoring is not blind or
+  independent, and it is one model and one run. There is still no hallucination rate, no
+  long-answer check, no second model's scores, and a 4B model can misread a source or write a
+  wrong page number in prose; the citation list itself comes from retrieval, not from the
+  generated text.
 - History is per-browser `localStorage`, capped at 20 conversations; clearing site data
   removes it, and it is not shared between machines or browsers.
 - Answers use five pages in an 8k context, each capped at 4,000 characters by default;
@@ -604,7 +648,7 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-127 automated checks run in under a second: `python -m unittest discover -s tests`. They
+227 automated checks run in about half a minute: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
 cosine, BM25 and the repeated-term gate, citations mapped back to pages, page expansion
@@ -627,5 +671,5 @@ OpenAI-compatible HTTP API, so torch is not imported by the app; the page-retrie
 that would need it are outside the runtime). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search, page expansion and answer prompt are covered by 224
+paths, settings, vector cache, search, page expansion and answer prompt are covered by 227
 automated tests (standard-library `unittest`).

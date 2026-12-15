@@ -121,6 +121,7 @@ capstone-rag/
   capstone-rag.spec    PyInstaller spec (onedir); build-*.bat and installer.iss wrap it
   scripts/fetch_ostep.py      download the free OSTEP chapters for a local checkout
   scripts/make_source_zip.py  clean source zip from tracked files (no build/cache output)
+  scripts/run_hand_score.py   run the 24 answerable questions and save raw answers for hand scoring
   tests/               unittest suite, standard library only (the API tests bind loopback)
   docs/
     pdf-list.md        bibliography: title, source, licence, page count
@@ -302,11 +303,11 @@ python -m unittest discover -s tests -v
 | Chunker | 5,988 chunks over 1,706 pages (1,712 selected); datasheet page 201 measured | table pages other than the datasheet sample |
 | Settings and paths | Windows `%LOCALAPPDATA%`, environment override, corrupt file; the Settings page read the defaults, saved `top_k`/`hybrid`, refused six bad patches (400/409), and the LM Studio test found both models; a run wrote `logs/app.log`; `GET /api/setup` reported both models available, and with the base URL pointed at a closed port the banner named the dead URL, named both models as missing, offered Check again, and disappeared once the default was restored | macOS/Linux branches (code written, not run); packaged window clicking through the page; a missing model on a clean machine |
 | Embeddings | 5,988 chunks to 768-d vectors through LM Studio in 99.5 s; second run cached in 0.0 s | CPU-only build; a different GPU or LM Studio version |
-| Search | 29 tagged questions re-embedded through LM Studio: 24/24 expected pages inside top 5, 12/24 at rank 1, MRR 0.69; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
-| Answers | 6 questions end to end on the previous Ollama build, plus "What is a process?" on LM Studio: five sources, three cited, first streamed piece at 12.4 s of an 18.5 s answer, and a second run at 25.5 s in the window; the LM Studio pass is therefore slower than the 2.2 s first piece measured on Ollama | hallucination rate; long answers; other models; page numbers the model writes in prose |
+| Search | 29 tagged questions re-embedded through LM Studio: 24/24 expected pages inside top 5, 12/24 at rank 1 (Hit@1 50%), MRR 0.69; hybrid ranking moves the process-state figure page from 30 to 3 and removes the circuit page; ranking over 5,988 vectors | second tagger (19 Dec); paraphrase-heavy or non-English questions |
+| Answers | 6 questions end to end on the previous Ollama build, plus "What is a process?" on LM Studio: five sources, three cited, first streamed piece at 12.4 s of an 18.5 s answer, and a second run at 25.5 s in the window, so the LM Studio pass is slower than the 2.2 s first piece measured on Ollama; the fixed 24-answer set (every answerable question, q01–q13 and q16–q26) was run on LM Studio `qwen3.5-4b` with top-5 hybrid retrieval and hand-scored: 20 correct, 4 partly, 0 wrong, all 24 citing an expected page; 550.7 s total, mean 22.9 s per answer (`docs/eval/hand-score-02-jan.md`) | hallucination rate; refusal on answerable questions; long answers; other models; page numbers the model writes in prose; a blind or independent grader |
 | Chat | two-turn session on `ostep-cpu-intro`, follow-up resolved from the previous question; source list rebuilt each turn; the earlier Ollama build streamed its first piece at 2.2 s of a 6.0 s answer | pronoun resolution beyond the follow-up heuristic; sessions longer than three turns |
-| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260?820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (4 cited, one `retrieved`) in 25.5 s on LM Studio, and a 2.2 s first piece was measured on the earlier Ollama build; the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it at natural size with the tall image scrolling (720?1080 in an 820px window, measured `scrollHeight` 1138); `pane-check.mjs` drives all three paths plus the scroll with no console errors; `web/scripts/upload-check.mjs` uploaded a 120-page synthetic PDF (360 chunks) in Edge, saw live progress (`36%`, `128 of 360 chunks embedded`), cancelled it with the Cancel button and confirmed the notice and no new row or saved copy, then added a small PDF, saw it listed and removed it; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; a real 500-page PDF's indexing time; HiDPI; long conversations; keyboard-only navigation |
-| Packaging and licences | OSTEP terms read from the official preface (free PDF, copyrighted, link rather than copy), so the four chapters are marked `bundle: false` and excluded from the PyInstaller payload by `src/packaging.py` unit tests; `scripts/fetch_ostep.py` downloaded all four chapters from the official URLs; `LICENSE` (MIT) and `THIRD_PARTY.md` added; `installer.iss` and `src/server.py` read one `VERSION` file (`0.2`); a fresh Python 3.14 venv installed `requirements.txt`, passed all 224 tests, and its `pip freeze` refreshed `requirements.lock.txt`; `scripts/make_source_zip.py` produced a clean source zip with no build, cache or local PDF files; README has no personal path and `.env.example` exists | the installer was not rebuilt after the rename or after the OSTEP/bundle changes, so the packaged payload is checked by unit tests only; the source zip was checked for forbidden entries but not unzipped and installed on another machine |
+| Desktop window | the pixeloPDF build was served by `src.server` and captured in real Edge at 1260×820: terminal greeting, index card, suggestions and recent list; "what is a process?" produced five rows (4 cited, one `retrieved`) in 25.5 s on LM Studio, and a 2.2 s first piece was measured on the earlier Ollama build; the first cited page opens in the pane, a `[n]` marker or row swaps it, and clicking the page opens it at natural size with the tall image scrolling (720×1080 in an 820px window, measured `scrollHeight` 1138); `pane-check.mjs` drives all three paths plus the scroll with no console errors; `web/scripts/upload-check.mjs` uploaded a 120-page synthetic PDF (360 chunks) in Edge, saw live progress (`36%`, `128 of 360 chunks embedded`), cancelled it with the Cancel button and confirmed the notice and no new row or saved copy, then added a small PDF, saw it listed and removed it; the API token injection, Host check and upload/remove flow were exercised through the served page; the earlier onedir build served the same page and seeded its index into an empty `CAPSTONE_RAG_HOME` | the native WebView2 window was not captured (the same build was checked in Edge); the installer was not rebuilt after the pixeloPDF rename, so it still carries the old exe name; the installer was not run on a clean machine; a real 500-page PDF's indexing time; HiDPI; long conversations; keyboard-only navigation |
+| Packaging and licences | OSTEP terms read from the official preface (free PDF, copyrighted, link rather than copy), so the four chapters are marked `bundle: false` and excluded from the PyInstaller payload by `src/packaging.py` unit tests; `scripts/fetch_ostep.py` downloaded all four chapters from the official URLs; `LICENSE` (MIT) and `THIRD_PARTY.md` added; `installer.iss` and `src/server.py` read one `VERSION` file (`0.2`); a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite, and its `pip freeze` refreshed `requirements.lock.txt`; `scripts/make_source_zip.py` produced a clean source zip with no build, cache or local PDF files; README has no personal path and `.env.example` exists | the installer was not rebuilt after the rename or after the OSTEP/bundle changes, so the packaged payload is checked by unit tests only; the source zip was checked for forbidden entries but not unzipped and installed on another machine |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact; a 120-page synthetic PDF showed polled upload progress and a Cancel that left no row or saved copy, then a small PDF was added and removed through the window | a real 500-page PDF's indexing time; password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
 | CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
@@ -594,17 +595,43 @@ the text score should hide.
 | refusal | 0 | — | — | — | — | 5/5 |
 | **overall** | **24** | **11/24 (46%)** | **24/24 (100%)** | **0.69** | **24/24** | **5/5** |
 
-The honest headline is still Hit@1 46%, not Hit@5 100%: every expected page was somewhere in
-the prompt, but a different page was ranked first in more than half the runs. The figure tag is
-the clearest pattern (rank 2 all three times). Retrieval takes 40–540 ms; a streamed answer
-takes about 13 s on CPU. The full run, including per-question ranks and cited pages, is in
-`docs/eval/phase1-text.md`. This is the before column for the 19 Dec milestone; a second tagger
-is still open.
+For this frozen Ollama pass the honest headline is Hit@1 46%, not Hit@5 100%: every expected
+page was somewhere in the prompt, but a different page was ranked first in more than half the
+runs. The figure tag is the clearest pattern (rank 2 all three times). Retrieval takes 40–540
+ms; a streamed answer takes about 13 s on CPU. The full run, including per-question ranks and
+cited pages, is in `docs/eval/phase1-text.md`. This is the before column for the 19 Dec
+milestone; a second tagger is still open. After the LM Studio re-embed on 2 Jan, a
+retrieval-only re-run on the same 29 questions kept 24/24 inside top 5, put an expected page
+first in 12/24 (Hit@1 50%) with MRR 0.69, and the 24-answer run below also put an expected page
+first in 12 of 24.
 
 One case the cited column hides: q16 ("What is a race condition?") retrieved the OSTEP page and
 cited `liec-digital` p313 and p316 as well — the same phrase appears in the relay-circuit
 chapter, and the answer mixed the two senses. A cited page being an expected page is not the
 same as the answer being right, which is why answers are still hand-read.
+
+### Hand-scored answers (2 Jan 2027)
+
+The citation column above does not judge the prose, so the fixed 24-answer set — every answerable
+question in the sheet (q01–q13, q16–q26; the five refusal questions excluded) — was scored by hand
+against the evidence notes:
+
+```bash
+python scripts/run_hand_score.py --out docs/eval/hand-score-02-jan.json
+```
+
+The script runs `evaluate(..., answers=True)` for those 24 questions on the current LM Studio build
+(`qwen3.5-4b`, top 5 pages, hybrid, default `ask()` call) and saves each answer with its evidence
+note, retrieved and cited pages and latency. On 2 Jan 2027 the result was **20 correct, 4 partly,
+0 wrong**: all 24 cited an expected page, and the retrieved lists put an expected page first in
+12 of 24 (Hit@1 50%). The four partly answers were q05 (gave the loading
+step but omitted stack, heap and I/O setup), q09 (replaced Running→Blocked with a Ready→Blocked
+transition that does not exist), q16 (led with the relay-circuit sense of race condition before
+the concurrency sense) and q19 (gave the latch states but omitted the cross-coupled NOR feedback).
+The 24 answers took 550.7 s in total, mean 22.9 s per answer (13.5–39.8 s). Scoring was done by the
+author, not blind and not machine-checked, and it is one model and one run; q16 is the score
+another grader could fairly call wrong. Per-question reasons and the full answers are in
+`docs/eval/hand-score-02-jan.md`.
 
 ## Desktop window - pixeloPDF (26-29 Dec)
 
@@ -766,8 +793,10 @@ unreliable; the corpus was re-embedded, the defaults and the Setup/Settings chec
 the icon was redrawn as a basic lime tile with a dark P (the detailed mark was unreadable at 16 px). The same block added Stop/Escape for a streaming answer, a timeout
 message that names the Request timeout setting, and manifest titles in the prompt. Uploads now
 run as a background job with a polled percentage and a Cancel button that stops between batches
-and leaves nothing behind. Next is week 5 (clean-machine install, installer rebuild, hardware
-fallback, storage); week 6 settles the composer (`docs/ui-reference.md`).
+and leaves nothing behind. The fixed 24-answer set was hand-scored on the LM Studio 4B build:
+20 correct, 4 partly, 0 wrong (`docs/eval/hand-score-02-jan.md`). Next is week 5 (clean-machine
+install, installer rebuild, hardware fallback, storage); week 6 settles the composer
+(`docs/ui-reference.md`).
 
 Page images have one shipped stage: **rendering**, which produces the PNG the panel shows.
 The second stage - **ColSmol retrieval** - was cut at the end of week 4. It needed a separate CPU

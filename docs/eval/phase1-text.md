@@ -49,6 +49,8 @@ Retrieval: top 5 pages, hybrid (BM25 + cosine). 29 questions: 24 answerable, 5 r
 The corpus was re-embedded with `text-embedding-nomic-embed-text-v1.5` through LM Studio, so the
 retrieval table above (recorded under Ollama) no longer describes the shipped vectors. The
 retrieval-only run on the same 29 questions gives **24/24 expected pages inside top 5, 12/24 at
-rank 1, MRR 0.69**. Hit@1 by tag: compare 1/4, definition 4/7, figure 0/3, mechanism 3/4,
-procedure 3/3, table 1/3. The answer-dependent columns were not re-run, so the citation and
-refusal figures above remain the frozen Ollama pass, not a claim about the new backend.
+rank 1 (Hit@1 50%), MRR 0.69**. Hit@1 by tag: compare 1/4, definition 4/7, figure 0/3,
+mechanism 3/4, procedure 3/3, table 1/3. The refusal questions were not re-run, so the refusal
+column above remains the frozen Ollama pass, not a claim about the new backend. The 2 Jan
+hand-score run answered all 24 answerable questions on the new backend and all 24 cited an
+expected page (20 correct, 4 partly, 0 wrong; `docs/eval/hand-score-02-jan.md`).

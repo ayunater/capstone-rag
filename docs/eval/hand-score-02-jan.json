@@ -1,0 +1,2018 @@
+{
+  "elapsed_s": 550.7,
+  "answer_model": "qwen3.5-4b",
+  "embed_model": "text-embedding-nomic-embed-text-v1.5",
+  "base_url": "http://127.0.0.1:1234/v1",
+  "k": 5,
+  "hybrid": true,
+  "questions": [
+    {
+      "id": "q01",
+      "tag": "definition",
+      "question": "What is a process?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          1
+        ],
+        [
+          "ostep-cpu-intro",
+          10
+        ]
+      ],
+      "note": "p1 gives the definition (a running program); p10's key-terms aside restates it.",
+      "ranked": [
+        [
+          "ostep-cpu-intro",
+          10
+        ],
+        [
+          "ostep-cpu-intro",
+          8
+        ],
+        [
+          "ostep-cpu-intro",
+          9
+        ],
+        [
+          "ostep-cpu-intro",
+          4
+        ],
+        [
+          "ostep-cpu-api",
+          11
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-cpu-intro",
+          10
+        ],
+        [
+          "ostep-cpu-intro",
+          9
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 13458.6,
+      "answer": "A process is the major OS abstraction of a running program [1]. It can be described by its state at any point in time, which includes the contents of memory in its address space, the contents of CPU registers (such as the program counter and stack pointer), and information about I/O like open files [1]. Conceptually, it is viewed simply as a running program [3].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 0.8419
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "score": 0.7607
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "score": 0.7782
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "score": 0.752
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "score": 0.7502
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "tag": "definition",
+      "question": "What is a thread?",
+      "expect": [
+        [
+          "ostep-threads-intro",
+          1
+        ]
+      ],
+      "note": "p1 defines a thread as like a process but sharing the address space.",
+      "ranked": [
+        [
+          "ostep-threads-intro",
+          5
+        ],
+        [
+          "ostep-threads-intro",
+          4
+        ],
+        [
+          "ostep-threads-intro",
+          1
+        ],
+        [
+          "ostep-threads-intro",
+          3
+        ],
+        [
+          "ostep-threads-intro",
+          6
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-threads-intro",
+          5
+        ],
+        [
+          "ostep-threads-intro",
+          4
+        ],
+        [
+          "ostep-threads-intro",
+          1
+        ],
+        [
+          "ostep-threads-intro",
+          3
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 26733.6,
+      "answer": "Based on the provided documents, a thread can be defined as follows:\n\nA thread is an abstraction for a single running process that introduces more than one point of execution within a program (i.e., multiple Program Counters or PCs being fetched and executed) [3]. It is very much like a separate process, with its own private set of registers used for computation, but the key difference is that threads share the same address space and thus can access the same data [3]. The state of a single thread includes a program counter (PC), while context switching between threads involves saving and restoring register states using Thread Control Blocks (TCBs) without needing to switch page tables [3].\n\nThreads are used primarily for two reasons:\n1. **Parallelism:** To utilize multiple processors by assigning portions of work to different threads, allowing tasks like processing large arrays to be sped up on multiprocessor systems [4].\n2. **Avoiding Blocking:** To prevent a program from getting stuck due to slow I/O operations (such as disk I/O or page faults). While one thread waits for I/O, the scheduler can switch to other threads that are ready to run, allowing overlap of I/O with computation within the same program [4].\n\nWhen created, a new thread runs independently of the caller; its execution order is determined by the OS scheduler and may occur before or after the creation completes [1][2].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-threads-intro",
+          "page": 5,
+          "score": 0.7067
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-threads-intro",
+          "page": 4,
+          "score": 0.6883
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-threads-intro",
+          "page": 1,
+          "score": 0.721
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-threads-intro",
+          "page": 3,
+          "score": 0.7342
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-threads-intro",
+          "page": 6,
+          "score": 0.686
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "tag": "definition",
+      "question": "What is a protocol?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          27
+        ]
+      ],
+      "note": "p27 defines protocols as the abstract objects making up the layers.",
+      "ranked": [
+        [
+          "cn-systems-approach",
+          27
+        ],
+        [
+          "cn-systems-approach",
+          441
+        ],
+        [
+          "cn-systems-approach",
+          34
+        ],
+        [
+          "cn-systems-approach",
+          234
+        ],
+        [
+          "cn-systems-approach",
+          29
+        ]
+      ],
+      "cited": [
+        [
+          "cn-systems-approach",
+          27
+        ],
+        [
+          "cn-systems-approach",
+          29
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 23424.0,
+      "answer": "A protocol provides a communication service that higher-level objects (such as application processes, or perhaps higher-level protocols) use to exchange messages [1]. A protocol defines two different interfaces: first, a service interface to other objects on the same computer that want to use its communication services; and second, a peer interface to its counterpart (peer) on another machine. The service interface defines the operations that local objects can perform on the protocol, while the peer interface defines the form and meaning of messages exchanged between protocol peers to implement the communication service [1].\n\nIn addition, a protocol refers to both the abstract interfaces (operations defined by the service interface and the form/meaning of messages) and the module that actually implements these two interfaces. The former is generally referred to as a protocol specification, while the latter is the implementation module [5].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 27,
+          "score": 0.8193
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 441,
+          "score": 0.7891
+        },
+        {
+          "marker": 3,
+          "doc_id": "cn-systems-approach",
+          "page": 34,
+          "score": 0.802
+        },
+        {
+          "marker": 4,
+          "doc_id": "cn-systems-approach",
+          "page": 234,
+          "score": 0.7672
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 29,
+          "score": 0.8115
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "tag": "definition",
+      "question": "What is a page table?",
+      "expect": [
+        [
+          "ostep-vm-paging",
+          3
+        ],
+        [
+          "ostep-vm-paging",
+          6
+        ]
+      ],
+      "note": "p3 defines it; p6's data-structure aside repeats the definition.",
+      "ranked": [
+        [
+          "ostep-vm-paging",
+          6
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ],
+        [
+          "ostep-vm-paging",
+          3
+        ],
+        [
+          "ostep-vm-paging",
+          14
+        ],
+        [
+          "ostep-vm-paging",
+          7
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-vm-paging",
+          6
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ],
+        [
+          "ostep-vm-paging",
+          3
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 19077.5,
+      "answer": "A page table is one of the most important data structures in the memory management subsystem of a modern OS [1]. It stores virtual-to-physical address translations, allowing the system to know where each page of an address space actually resides in physical memory [1]. The major role of the page table is to store address translations for each of the virtual pages of the address space, thus letting us know where in physical memory each page resides [3]. It acts as a per-process data structure that maps virtual addresses (or virtual page numbers) to physical addresses (physical frame numbers) [2][3].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-vm-paging",
+          "page": 6,
+          "score": 0.8438
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-vm-paging",
+          "page": 5,
+          "score": 0.7586
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 0.7609
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-vm-paging",
+          "page": 14,
+          "score": 0.7201
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-vm-paging",
+          "page": 7,
+          "score": 0.7537
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "tag": "procedure",
+      "question": "What does the operating system do to get a program running?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          4
+        ],
+        [
+          "ostep-cpu-intro",
+          5
+        ]
+      ],
+      "note": "p4 introduces loading and Figure 4.1; p5 lists stack, heap and I/O setup.",
+      "ranked": [
+        [
+          "ostep-cpu-intro",
+          4
+        ],
+        [
+          "ostep-cpu-intro",
+          3
+        ],
+        [
+          "ostep-cpu-intro",
+          1
+        ],
+        [
+          "ostep-cpu-intro",
+          9
+        ],
+        [
+          "ostep-cpu-intro",
+          2
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-cpu-intro",
+          4
+        ],
+        [
+          "ostep-cpu-intro",
+          3
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 14202.9,
+      "answer": "To get a program running, the operating system must load its code and any static data (such as initialized variables) from disk into memory within the address space of the process [1]. This loading can be performed eagerly (all at once before execution) or lazily (loading pieces only as needed during execution), depending on the OS design [2].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "score": 0.7823
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-cpu-intro",
+          "page": 3,
+          "score": 0.7534
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-intro",
+          "page": 1,
+          "score": 0.7382
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "score": 0.7377
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-cpu-intro",
+          "page": 2,
+          "score": 0.7331
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "tag": "mechanism",
+      "question": "Why does the operating system save registers when switching processes?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          8
+        ]
+      ],
+      "note": "p8's xv6 aside: registers are saved when a process stops and restored when it restarts.",
+      "ranked": [
+        [
+          "ostep-cpu-intro",
+          8
+        ],
+        [
+          "ostep-cpu-intro",
+          12
+        ],
+        [
+          "ostep-cpu-api",
+          9
+        ],
+        [
+          "ostep-threads-intro",
+          1
+        ],
+        [
+          "ostep-cpu-intro",
+          3
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-cpu-intro",
+          8
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 16911.1,
+      "answer": "The operating system saves registers when switching processes to restore them later so that the process can be resumed running [1]. Specifically, when a process is stopped, its register values are saved to memory; by restoring these values back into the physical registers, the OS can resume execution of that process [1]. This technique is referred to as a context switch [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "score": 0.7192
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-cpu-intro",
+          "page": 12,
+          "score": 0.7516
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-api",
+          "page": 9,
+          "score": 0.6778
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-threads-intro",
+          "page": 1,
+          "score": 0.7333
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-cpu-intro",
+          "page": 3,
+          "score": 0.6754
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "tag": "table",
+      "question": "Which registers set the output level of a GPIO pin?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          30
+        ]
+      ],
+      "note": "p30: GPIO_OUT and GPIO_HI_OUT set the output level high or low.",
+      "ranked": [
+        [
+          "rp2040-datasheet",
+          30
+        ],
+        [
+          "rp2040-datasheet",
+          48
+        ],
+        [
+          "rp2040-datasheet",
+          51
+        ],
+        [
+          "rp2040-datasheet",
+          31
+        ],
+        [
+          "rp2040-datasheet",
+          52
+        ]
+      ],
+      "cited": [
+        [
+          "rp2040-datasheet",
+          30
+        ],
+        [
+          "rp2040-datasheet",
+          48
+        ],
+        [
+          "rp2040-datasheet",
+          51
+        ],
+        [
+          "rp2040-datasheet",
+          31
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 20808.0,
+      "answer": "Based on the provided documents, the registers that set the output level of a GPIO pin are **GPIO_OUT** and **GPIO_HI_OUT**.\n\n* The **GPIO_OUT** register (Offset 0x010) sets the output level for user GPIOs 0 to 29 [2].\n* The **GPIO_HI_OUT** register (Offset 0x030) sets the output level for the QSPI IO bank pins [3].\n\nBoth registers are Read/Write (RW), and reading back these registers returns the last value written, not the input state from the pins [2][3]. Additionally, atomic SET, CLR, and XOR aliases exist for these registers to allow safe concurrent access between cores [1][4].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "rp2040-datasheet",
+          "page": 30,
+          "score": 0.8574
+        },
+        {
+          "marker": 2,
+          "doc_id": "rp2040-datasheet",
+          "page": 48,
+          "score": 0.8309
+        },
+        {
+          "marker": 3,
+          "doc_id": "rp2040-datasheet",
+          "page": 51,
+          "score": 0.8057
+        },
+        {
+          "marker": 4,
+          "doc_id": "rp2040-datasheet",
+          "page": 31,
+          "score": 0.7862
+        },
+        {
+          "marker": 5,
+          "doc_id": "rp2040-datasheet",
+          "page": 52,
+          "score": 0.8044
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "tag": "figure",
+      "question": "What are the seven layers of the OSI model?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          32
+        ],
+        [
+          "cn-systems-approach",
+          33
+        ]
+      ],
+      "note": "p33 names application, presentation, session, transport, network and data link; p32 is Figure 1.13 with the full stack, and the physical layer is only implied.",
+      "ranked": [
+        [
+          "cn-systems-approach",
+          31
+        ],
+        [
+          "cn-systems-approach",
+          32
+        ],
+        [
+          "cn-systems-approach",
+          33
+        ],
+        [
+          "cn-systems-approach",
+          34
+        ],
+        [
+          "cn-systems-approach",
+          109
+        ]
+      ],
+      "cited": [
+        [
+          "cn-systems-approach",
+          32
+        ],
+        [
+          "cn-systems-approach",
+          33
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 23963.3,
+      "answer": "Based on the provided documents, here is the list of the seven layers of the OSI model, starting from the bottom and working up [2][3]:\n\n1. **Physical layer**: Handles the transmission of raw bits over a communications link.\n2. **Data link layer**: Collects a stream of bits into a larger aggregate called a frame.\n3. **Network layer**: Handles routing among nodes within a packet-switched network; the unit of data exchanged is typically called a packet.\n4. **Transport layer**: Implements what has been called a process-to-process channel; the unit of data exchanged is commonly called a message.\n5. **Session layer**: Provides a name space used to tie together potentially different transport streams that are part of a single application (e.g., managing audio and video streams in a teleconferencing application).\n6. **Presentation layer**: Concerned with the format of data exchanged between peers (e.g., integer size, byte order, or video stream formatting).\n7. **Application layer**: Includes protocols like HTTP that enable web browsers to request pages from servers and other popular applications [3].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 31,
+          "score": 0.8481
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 32,
+          "score": 0.8678
+        },
+        {
+          "marker": 3,
+          "doc_id": "cn-systems-approach",
+          "page": 33,
+          "score": 0.7941
+        },
+        {
+          "marker": 4,
+          "doc_id": "cn-systems-approach",
+          "page": 34,
+          "score": 0.722
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 109,
+          "score": 0.7275
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "tag": "figure",
+      "question": "What transitions are possible between process states?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          6
+        ]
+      ],
+      "note": "p6 holds Figure 4.2 and the blocked-state definition, with the transition prose.",
+      "ranked": [
+        [
+          "cn-systems-approach",
+          245
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ],
+        [
+          "ostep-cpu-intro",
+          6
+        ],
+        [
+          "ostep-cpu-intro",
+          10
+        ],
+        [
+          "cn-systems-approach",
+          244
+        ]
+      ],
+      "cited": [
+        [
+          "cn-systems-approach",
+          245
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ],
+        [
+          "ostep-cpu-intro",
+          6
+        ],
+        [
+          "ostep-cpu-intro",
+          10
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 23943.9,
+      "answer": "Based on the provided documents, here are the possible transitions between process states:\n\n* **Running to Ready:** A process is moved from running to ready when it has been descheduled [3].\n* **Ready to Running:** A process is moved from ready to running when it has been scheduled by the OS [3][4].\n* **Blocked to Ready:** Once a process becomes blocked (e.g., by initiating an I/O operation), it moves to the ready state again once some event occurs, such as I/O completion [3].\n* **Ready to Blocked:** A process transitions to the blocked state when it performs an operation that makes it not ready to run until another event takes place, such as initiating an I/O request [3][4].\n\nThe documents do not explicitly describe transitions involving the TCP states (such as LISTEN or ESTABLISHED) in relation to general \"process\" states like Ready/Running/Blocked, although they mention that application processes invoke operations on TCP which can trigger state changes within the TCP protocol itself [1][2]. The question specifically asks about \"process states,\" for which sources [3] and [4] provide a detailed mapping.",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "score": 0.7634
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 243,
+          "score": 0.7689
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-intro",
+          "page": 6,
+          "score": 0.7323
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 0.7117
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 244,
+          "score": 0.7247
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "tag": "compare",
+      "question": "What is the difference between fork and exec?",
+      "expect": [
+        [
+          "ostep-cpu-api",
+          11
+        ]
+      ],
+      "note": "p11's key API terms: fork creates a copy, exec replaces the program image.",
+      "ranked": [
+        [
+          "ostep-cpu-api",
+          6
+        ],
+        [
+          "ostep-cpu-api",
+          11
+        ],
+        [
+          "ostep-cpu-api",
+          5
+        ],
+        [
+          "ostep-cpu-api",
+          4
+        ],
+        [
+          "ostep-cpu-api",
+          14
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-cpu-api",
+          6
+        ],
+        [
+          "ostep-cpu-api",
+          11
+        ],
+        [
+          "ostep-cpu-api",
+          5
+        ],
+        [
+          "ostep-cpu-api",
+          14
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 26278.6,
+      "answer": "Based on the provided documents, here are the differences between `fork` and `exec`:\n\n* **Purpose:** The `fork` system call creates a new process (a copy of the parent), whereas the `exec` family of system calls allows a child process to break free from its similarity to its parent and execute an entirely new program [2].\n* **Process Identity:** A successful call to `fork` returns 0 in the child process and the process ID of the newly created process in the parent, effectively creating two processes that are nearly identical copies [2][3]. In contrast, a successful call to `exec` never returns; instead, it transforms the currently running program into a different one by loading code from an executable file, overwriting its current code segment and static data, and re-initializing the heap, stack, and other parts of memory space [1].\n* **Functionality:** `fork` is useful when you want to run copies of the same program (or prepare for running a different one), while `exec` is specifically used when you want to run a program that is different from the calling program [3][5]. The separation of these two calls allows features like input/output redirection and pipes, as it lets code be executed between the fork and exec steps [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-cpu-api",
+          "page": 6,
+          "score": 0.7869
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "score": 0.7538
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-api",
+          "page": 5,
+          "score": 0.7263
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-api",
+          "page": 4,
+          "score": 0.7804
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-cpu-api",
+          "page": 14,
+          "score": 0.7048
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "tag": "compare",
+      "question": "How are components connected in a series circuit versus a parallel circuit?",
+      "expect": [
+        [
+          "liec-dc",
+          142
+        ]
+      ],
+      "note": "p142: series end-to-end (one path), parallel across two sets of common points.",
+      "ranked": [
+        [
+          "liec-dc",
+          142
+        ],
+        [
+          "liec-dc",
+          208
+        ],
+        [
+          "liec-dc",
+          139
+        ],
+        [
+          "liec-dc",
+          141
+        ],
+        [
+          "liec-dc",
+          207
+        ]
+      ],
+      "cited": [
+        [
+          "liec-dc",
+          142
+        ],
+        [
+          "liec-dc",
+          208
+        ],
+        [
+          "liec-dc",
+          141
+        ],
+        [
+          "liec-dc",
+          207
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 14714.4,
+      "answer": "In a **series** circuit, all components are connected end-to-end to form only one path for electrons to flow [1][5]. In contrast, in a **parallel** circuit, all components are connected across each other's leads (forming exactly two sets of electrically common points), creating multiple paths for electrons to flow from one end of the battery to the other [2][4].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "liec-dc",
+          "page": 142,
+          "score": 0.8722
+        },
+        {
+          "marker": 2,
+          "doc_id": "liec-dc",
+          "page": 208,
+          "score": 0.8621
+        },
+        {
+          "marker": 3,
+          "doc_id": "liec-dc",
+          "page": 139,
+          "score": 0.8672
+        },
+        {
+          "marker": 4,
+          "doc_id": "liec-dc",
+          "page": 141,
+          "score": 0.8393
+        },
+        {
+          "marker": 5,
+          "doc_id": "liec-dc",
+          "page": 207,
+          "score": 0.8385
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "tag": "compare",
+      "question": "What is the difference between TCP and UDP?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          34
+        ]
+      ],
+      "note": "p34: TCP is a reliable byte stream, UDP an unreliable datagram channel.",
+      "ranked": [
+        [
+          "cn-systems-approach",
+          237
+        ],
+        [
+          "cn-systems-approach",
+          34
+        ],
+        [
+          "cn-systems-approach",
+          256
+        ],
+        [
+          "cn-systems-approach",
+          234
+        ],
+        [
+          "cn-systems-approach",
+          267
+        ]
+      ],
+      "cited": [
+        [
+          "cn-systems-approach",
+          237
+        ],
+        [
+          "cn-systems-approach",
+          34
+        ],
+        [
+          "cn-systems-approach",
+          256
+        ],
+        [
+          "cn-systems-approach",
+          234
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 32154.2,
+      "answer": "Based on the provided documents, here are the differences between TCP and UDP:\n\n* **Reliability:** TCP guarantees reliable, in-order delivery of a byte stream [1][4]. In contrast, UDP provides an unreliable datagram delivery channel (or message-oriented service) where messages sent may not be received exactly as sent [2][3].\n* **Connection Orientation:** TCP is a connection-oriented protocol that supports a pair of byte streams flowing in each direction (full-duplex), whereas UDP is described as a simple demultiplexing protocol without this complexity [1][4].\n* **Flow Control:** TCP includes a flow-control mechanism for its byte streams to allow the receiver to limit how much data the sender can transmit at a given time, preventing the sender from over-running the receiver's capacity [1]. UDP does not have this feature; it is limited only by the best-effort service of the underlying network [4].\n* **Congestion Control:** TCP implements a highly tuned congestion-control mechanism to prevent sending too much data and overloading the network, while UDP does not [1][3].\n* **Record Boundaries:** TCP is a byte-stream protocol that does not interject record boundaries between bytes; it relies on application logic or specific features (like sequence numbers) if records are needed [3]. UDP supports distinct messages where the message sent is exactly the same length as the message received, allowing for clear record boundaries [3].\n* **Demultiplexing:** Both protocols support demultiplexing mechanisms that allow multiple application programs on a host to communicate simultaneously using ports [1][4]. However, TCP's header contains fields related to its connection state (like sequence numbers), while UDP uses source and destination port numbers for identification [3].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 237,
+          "score": 0.7918
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 34,
+          "score": 0.8055
+        },
+        {
+          "marker": 3,
+          "doc_id": "cn-systems-approach",
+          "page": 256,
+          "score": 0.8228
+        },
+        {
+          "marker": 4,
+          "doc_id": "cn-systems-approach",
+          "page": 234,
+          "score": 0.7678
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 267,
+          "score": 0.747
+        }
+      ]
+    },
+    {
+      "id": "q13",
+      "tag": "mechanism",
+      "question": "How does paging translate a virtual address into a physical address?",
+      "expect": [
+        [
+          "ostep-vm-paging",
+          4
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ]
+      ],
+      "note": "p4 splits the address into VPN and offset and works the example; p5 finishes it.",
+      "ranked": [
+        [
+          "ostep-vm-paging",
+          3
+        ],
+        [
+          "ostep-vm-paging",
+          2
+        ],
+        [
+          "ostep-vm-paging",
+          8
+        ],
+        [
+          "ostep-vm-paging",
+          4
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-vm-paging",
+          8
+        ],
+        [
+          "ostep-vm-paging",
+          4
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 28755.4,
+      "answer": "To translate a virtual address into a physical address using paging, the system performs the following steps [3][4]:\n\n1. **Split the Virtual Address**: The hardware splits the virtual address into two components: the **Virtual Page Number (VPN)** and the **offset** within the page [3].\n * The VPN is extracted by masking the virtual address with a `VPN_MASK` and shifting it right by the number of offset bits (`SHIFT`). This can be calculated as: `VPN = (VirtualAddress & VPN_MASK) >> SHIFT` [3].\n * The offset is extracted using an `OFFSET_MASK`: `offset = VirtualAddress & OFFSET_MASK` [3].\n\n2. **Calculate Page Table Entry Address**: Using the VPN, the hardware calculates the address of the specific entry in the process's page table. It uses a base register that holds the physical address of the start of the page table:\n * `PTEAddr = PageTableBaseRegister + (VPN * sizeof(PTE))` [3].\n\n3. **Fetch and Translate**: The hardware fetches the **Page Table Entry (PTE)** from memory at the calculated address. The PTE contains the **Physical Frame Number (PFN)**.\n * To form the final physical address, the PFN is shifted left by `SHIFT` bits to align with the offset, and then bitwise OR'd with the original offset: `PhysAddr = (PFN << SHIFT) | offset` [3].\n\n4. **Access Memory**: Finally, the hardware uses the resulting physical address (`PhysAddr`) to fetch data from physical memory [3][5].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 0.7701
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-vm-paging",
+          "page": 2,
+          "score": 0.7901
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-vm-paging",
+          "page": 8,
+          "score": 0.7573
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-vm-paging",
+          "page": 4,
+          "score": 0.7697
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-vm-paging",
+          "page": 5,
+          "score": 0.748
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "tag": "definition",
+      "question": "What is a race condition?",
+      "expect": [
+        [
+          "ostep-threads-intro",
+          10
+        ],
+        [
+          "ostep-threads-intro",
+          13
+        ]
+      ],
+      "note": "p10 defines it after the shared-counter example; p13 lists it among the key concurrency terms.",
+      "ranked": [
+        [
+          "liec-digital",
+          314
+        ],
+        [
+          "liec-digital",
+          313
+        ],
+        [
+          "ostep-threads-intro",
+          13
+        ],
+        [
+          "liec-digital",
+          316
+        ],
+        [
+          "ostep-threads-intro",
+          14
+        ]
+      ],
+      "cited": [
+        [
+          "liec-digital",
+          313
+        ],
+        [
+          "ostep-threads-intro",
+          13
+        ],
+        [
+          "liec-digital",
+          316
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 20071.1,
+      "answer": "A race condition occurs when two mutually-exclusive events are simultaneously initiated through different circuit elements by a single cause [2]. In the context of relay circuits, this happens when both relays start in their de-energized states and \"race\" to become latched on as they receive power through the normally-closed contact of the other relay [2]. Similarly, in concurrent programming, a race condition arises if multiple threads of execution enter a critical section at roughly the same time; both attempt to update the shared data structure, leading to a surprising (and perhaps undesirable) outcome [3].\n\nIn sequential systems, specifically logic circuits, it is defined as a state where two mutually-exclusive events are simultaneously initiated by a single cause [4].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "liec-digital",
+          "page": 314,
+          "score": 0.6966
+        },
+        {
+          "marker": 2,
+          "doc_id": "liec-digital",
+          "page": 313,
+          "score": 0.7101
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-threads-intro",
+          "page": 13,
+          "score": 0.7132
+        },
+        {
+          "marker": 4,
+          "doc_id": "liec-digital",
+          "page": 316,
+          "score": 0.7337
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-threads-intro",
+          "page": 14,
+          "score": 0.6956
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "tag": "definition",
+      "question": "What is a linear page table?",
+      "expect": [
+        [
+          "ostep-vm-paging",
+          6
+        ]
+      ],
+      "note": "p6: an array indexed by the VPN, whose PTE gives the physical frame number.",
+      "ranked": [
+        [
+          "ostep-vm-paging",
+          14
+        ],
+        [
+          "ostep-vm-paging",
+          6
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ],
+        [
+          "ostep-vm-paging",
+          3
+        ],
+        [
+          "ostep-vm-paging",
+          11
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-vm-paging",
+          6
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 18347.7,
+      "answer": "A linear page table is the simplest form of a data structure used to map virtual addresses (or virtual page numbers) to physical addresses (physical frame numbers). It functions as an array where the operating system indexes by the virtual page number (VPN) to look up the corresponding page-table entry (PTE), which contains the desired physical frame number (PFN) [2].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-vm-paging",
+          "page": 14,
+          "score": 0.7669
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-vm-paging",
+          "page": 6,
+          "score": 0.7786
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-vm-paging",
+          "page": 5,
+          "score": 0.6984
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 0.6923
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 0.6948
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "tag": "procedure",
+      "question": "What does the wait() system call do?",
+      "expect": [
+        [
+          "ostep-cpu-api",
+          4
+        ]
+      ],
+      "note": "p4 opens section 5.2 on wait(), used by a parent to wait for a child to finish.",
+      "ranked": [
+        [
+          "ostep-cpu-api",
+          4
+        ],
+        [
+          "ostep-cpu-api",
+          14
+        ],
+        [
+          "ostep-cpu-api",
+          11
+        ],
+        [
+          "ostep-cpu-api",
+          1
+        ],
+        [
+          "ostep-cpu-api",
+          15
+        ]
+      ],
+      "cited": [
+        [
+          "ostep-cpu-api",
+          4
+        ],
+        [
+          "ostep-cpu-api",
+          11
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 19874.6,
+      "answer": "The `wait` system call allows a parent process to wait for its child process to complete execution [3]. When called by the parent, it blocks (delays the parent's execution) until the child finishes running and exits; upon completion, the parent becomes unblocked and `wait` returns in the parent [1]. This mechanism ensures deterministic output ordering when combined with specific code examples, as the parent will not proceed to print its message until the child has finished [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-cpu-api",
+          "page": 4,
+          "score": 0.8209
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-cpu-api",
+          "page": 14,
+          "score": 0.7282
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "score": 0.7155
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-api",
+          "page": 1,
+          "score": 0.7152
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-cpu-api",
+          "page": 15,
+          "score": 0.7137
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "tag": "mechanism",
+      "question": "How do the two NOR gates in an S-R latch store one bit?",
+      "expect": [
+        [
+          "liec-digital",
+          312
+        ]
+      ],
+      "note": "p312: each output feeds back to the other input; S=1,R=0 sets Q=1, R=1,S=0 resets, S=R=0 holds the previous state.",
+      "ranked": [
+        [
+          "liec-digital",
+          312
+        ],
+        [
+          "liec-digital",
+          318
+        ],
+        [
+          "liec-digital",
+          322
+        ],
+        [
+          "liec-digital",
+          323
+        ],
+        [
+          "liec-digital",
+          316
+        ]
+      ],
+      "cited": [
+        [
+          "liec-digital",
+          312
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 28932.0,
+      "answer": "The two NOR gates in an S-R latch store one bit by maintaining two stable states (set and reset) where the outputs are opposite to each other. When both inputs (S and R) are 0, the circuit \"latches\" its prior state [1]. Specifically:\n- If set (S=1, R=0), the output Q becomes 1 and not-Q becomes 0 [1].\n- If reset (R=1, S=0), the output Q becomes 0 and not-Q becomes 1 [1].\n\nThis latching behavior allows the circuit to retain a single bit of information even after the inputs return to 0. The document notes that making both S and R equal to 1 is an invalid or illegal state because it forces both outputs to 0, violating the requirement that Q and not-Q be in opposite states [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "liec-digital",
+          "page": 312,
+          "score": 0.7959
+        },
+        {
+          "marker": 2,
+          "doc_id": "liec-digital",
+          "page": 318,
+          "score": 0.7631
+        },
+        {
+          "marker": 3,
+          "doc_id": "liec-digital",
+          "page": 322,
+          "score": 0.7268
+        },
+        {
+          "marker": 4,
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 0.7388
+        },
+        {
+          "marker": 5,
+          "doc_id": "liec-digital",
+          "page": 316,
+          "score": 0.7222
+        }
+      ]
+    },
+    {
+      "id": "q20",
+      "tag": "table",
+      "question": "Which input combination is invalid for an S-R latch?",
+      "expect": [
+        [
+          "liec-digital",
+          312
+        ]
+      ],
+      "note": "p312's truth table: S=R=1 drives both Q and not-Q to 0, called the invalid or illegal state.",
+      "ranked": [
+        [
+          "liec-digital",
+          323
+        ],
+        [
+          "liec-digital",
+          317
+        ],
+        [
+          "liec-digital",
+          312
+        ],
+        [
+          "liec-digital",
+          315
+        ],
+        [
+          "liec-digital",
+          316
+        ]
+      ],
+      "cited": [
+        [
+          "liec-digital",
+          312
+        ],
+        [
+          "liec-digital",
+          315
+        ],
+        [
+          "liec-digital",
+          316
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 23911.0,
+      "answer": "Based on the provided documents, the invalid (or illegal) input combination for an S-R latch occurs when both **S** and **R** are equal to 1 [3][4]. In this state, both outputs Q and not-Q become 0, which violates the requirement that they be opposite states [3].\n\nAdditionally, in a gated S-R latch (which includes an Enable input E), the combination where **E=1**, **S=1**, and **R=1** results in an invalid output state of 0 for both Q and not-Q [5].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 0.7572
+        },
+        {
+          "marker": 2,
+          "doc_id": "liec-digital",
+          "page": 317,
+          "score": 0.8238
+        },
+        {
+          "marker": 3,
+          "doc_id": "liec-digital",
+          "page": 312,
+          "score": 0.7432
+        },
+        {
+          "marker": 4,
+          "doc_id": "liec-digital",
+          "page": 315,
+          "score": 0.7138
+        },
+        {
+          "marker": 5,
+          "doc_id": "liec-digital",
+          "page": 316,
+          "score": 0.7546
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "tag": "procedure",
+      "question": "How does TCP establish a connection?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          242
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ]
+      ],
+      "note": "p242 names the three-way handshake and Figure 5.6; p243 walks SYN, SYN-ACK with Ack=y+1, then ACK.",
+      "ranked": [
+        [
+          "cn-systems-approach",
+          242
+        ],
+        [
+          "cn-systems-approach",
+          238
+        ],
+        [
+          "cn-systems-approach",
+          245
+        ],
+        [
+          "cn-systems-approach",
+          431
+        ],
+        [
+          "cn-systems-approach",
+          241
+        ]
+      ],
+      "cited": [
+        [
+          "cn-systems-approach",
+          242
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 23777.5,
+      "answer": "TCP establishes a connection using an algorithm called a three-way handshake, which involves the exchange of three messages between the client and server [1]. The process begins when the client (the active participant) sends a segment to the server stating its initial sequence number with the SYN flag set (Flags = SYN, SequenceNum = x) [1]. The server then responds with a single segment that acknowledges the client's sequence number (Flags = ACK, Ack = x + 1) and states its own initial sequence number [1]. Finally, the client sends another segment acknowledging the server's sequence number to complete the connection establishment [1]. This exchange allows both parties to agree on parameters such as starting sequence numbers for their respective byte streams [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 242,
+          "score": 0.8331
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 238,
+          "score": 0.8114
+        },
+        {
+          "marker": 3,
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "score": 0.7893
+        },
+        {
+          "marker": 4,
+          "doc_id": "cn-systems-approach",
+          "page": 431,
+          "score": 0.811
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 241,
+          "score": 0.8042
+        }
+      ]
+    },
+    {
+      "id": "q22",
+      "tag": "figure",
+      "question": "What states does a TCP connection pass through while it is opened and closed?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          244
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ]
+      ],
+      "note": "p244 holds Figure 5.7, the state-transition diagram; p243 introduces the states for opening and closing.",
+      "ranked": [
+        [
+          "cn-systems-approach",
+          245
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ],
+        [
+          "cn-systems-approach",
+          431
+        ],
+        [
+          "cn-systems-approach",
+          242
+        ],
+        [
+          "cn-systems-approach",
+          310
+        ]
+      ],
+      "cited": [
+        [
+          "cn-systems-approach",
+          245
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ],
+        [
+          "cn-systems-approach",
+          242
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 39820.8,
+      "answer": "Based on the provided documents, here are the states a TCP connection passes through during opening and closing:\n\n**Connection Opening (Establishment):**\n* **CLOSED**: The initial state for all connections [2].\n* **LISTEN**: Entered when the server invokes a passive open operation [1][2][4].\n* **SYN_RCVD**: Transitioned to when a SYN segment arrives from the client [2].\n* **SYN_SENT**: Transitioned to by the client after sending a SYN segment (active open) [2][4].\n* **ESTABLISHED**: Reached when the three-way handshake is complete and data transfer begins [1][2].\n\n**Connection Closing (Termination):**\nThe specific path depends on which side closes first or if they close simultaneously. There are three primary combinations described:\n\n1. **This side closes first:**\n * ESTABLISHED → FIN_WAIT_1 → FIN_WAIT_2 → TIME_WAIT → CLOSED [1].\n2. **The other side closes first:**\n * ESTABLISHED → CLOSE_WAIT → LAST_ACK → CLOSED [1].\n3. **Both sides close at the same time:**\n * ESTABLISHED → FIN_WAIT_1 → CLOSING → TIME_WAIT → CLOSED [1].\n\nAdditionally, there is a rare fourth sequence involving a transition from FIN_WAIT_1 directly to TIME_WAIT (without passing through CLOSING or LAST_ACK), though the specific states following this are not fully detailed in the text beyond leading to TIME_WAIT and eventually CLOSED [1]. The document notes that once in the **TIME_WAIT** state, the connection cannot move to **CLOSED** until it has waited for two times the maximum IP datagram lifetime (2 * 120 seconds) [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "score": 0.7952
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 243,
+          "score": 0.8175
+        },
+        {
+          "marker": 3,
+          "doc_id": "cn-systems-approach",
+          "page": 431,
+          "score": 0.7564
+        },
+        {
+          "marker": 4,
+          "doc_id": "cn-systems-approach",
+          "page": 242,
+          "score": 0.7672
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 310,
+          "score": 0.7335
+        }
+      ]
+    },
+    {
+      "id": "q23",
+      "tag": "definition",
+      "question": "What is a hardware spinlock?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          31
+        ],
+        [
+          "rp2040-datasheet",
+          43
+        ]
+      ],
+      "note": "p31: 32 one-bit spinlocks for mutually-exclusive access; p43: a read claims the lock, any write releases it.",
+      "ranked": [
+        [
+          "rp2040-datasheet",
+          31
+        ],
+        [
+          "rp2040-datasheet",
+          45
+        ],
+        [
+          "rp2040-datasheet",
+          29
+        ],
+        [
+          "rp2040-datasheet",
+          46
+        ],
+        [
+          "rp2040-datasheet",
+          44
+        ]
+      ],
+      "cited": [
+        [
+          "rp2040-datasheet",
+          31
+        ],
+        [
+          "rp2040-datasheet",
+          45
+        ],
+        [
+          "rp2040-datasheet",
+          46
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 24125.6,
+      "answer": "A hardware spinlock is a one-bit flag mapped to different addresses (from SPINLOCK0 to SPINLOCK31) that can be used by software to manage mutually-exclusive access to shared resources [2][4]. The SIO provides 32 such hardware spinlocks, which allow cores to attempt to claim locks via polling (\"spinning\") until successfully acquired [1]. When a core reads from a spinlock address, it returns zero if the lock is already locked or a nonzero value (specifically `0x1 << lock number`) and simultaneously claims the lock if available; writing any value releases the lock [2][4]. If two cores attempt to claim the same lock on the same clock cycle, core 0 succeeds while core 1 fails [1][2].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "rp2040-datasheet",
+          "page": 31,
+          "score": 0.8127
+        },
+        {
+          "marker": 2,
+          "doc_id": "rp2040-datasheet",
+          "page": 45,
+          "score": 0.7279
+        },
+        {
+          "marker": 3,
+          "doc_id": "rp2040-datasheet",
+          "page": 29,
+          "score": 0.682
+        },
+        {
+          "marker": 4,
+          "doc_id": "rp2040-datasheet",
+          "page": 46,
+          "score": 0.7224
+        },
+        {
+          "marker": 5,
+          "doc_id": "rp2040-datasheet",
+          "page": 44,
+          "score": 0.7227
+        }
+      ]
+    },
+    {
+      "id": "q24",
+      "tag": "table",
+      "question": "Which register reads the current level of the GPIO pins?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          48
+        ]
+      ],
+      "note": "p48: SIO GPIO_IN at offset 0x004, described as the input value for GPIO pins.",
+      "ranked": [
+        [
+          "rp2040-datasheet",
+          30
+        ],
+        [
+          "rp2040-datasheet",
+          48
+        ],
+        [
+          "rp2040-datasheet",
+          31
+        ],
+        [
+          "rp2040-datasheet",
+          51
+        ],
+        [
+          "rp2040-datasheet",
+          29
+        ]
+      ],
+      "cited": [
+        [
+          "rp2040-datasheet",
+          30
+        ],
+        [
+          "rp2040-datasheet",
+          48
+        ],
+        [
+          "rp2040-datasheet",
+          51
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 20341.4,
+      "answer": "The register that reads the current level (input value) of the GPIO pins is **GPIO_IN** [1][2].\n\nAccording to the datasheet, reading this register allows the processor to sample the current state of the GPIOs. Specifically:\n* For Bank 0 (user GPIOs), it returns all 30 values in a single read [1].\n* For the QSPI IO bank, the corresponding register is **GPIO_HI_IN**, which reads input values for pins SCLK through SD3 [2][4].\n\nThe datasheet notes that reading back an output register (like GPIO_OUT) gives the last value written, not the actual input from the pins [2].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "rp2040-datasheet",
+          "page": 30,
+          "score": 0.8095
+        },
+        {
+          "marker": 2,
+          "doc_id": "rp2040-datasheet",
+          "page": 48,
+          "score": 0.7985
+        },
+        {
+          "marker": 3,
+          "doc_id": "rp2040-datasheet",
+          "page": 31,
+          "score": 0.7551
+        },
+        {
+          "marker": 4,
+          "doc_id": "rp2040-datasheet",
+          "page": 51,
+          "score": 0.7824
+        },
+        {
+          "marker": 5,
+          "doc_id": "rp2040-datasheet",
+          "page": 29,
+          "score": 0.7734
+        }
+      ]
+    },
+    {
+      "id": "q25",
+      "tag": "mechanism",
+      "question": "How does a voltage divider split the supply voltage between resistors?",
+      "expect": [
+        [
+          "liec-dc",
+          182
+        ],
+        [
+          "liec-dc",
+          183
+        ]
+      ],
+      "note": "pp. 182-183 work a three-resistor series example; each drop is a fixed proportion of the supply, set by the resistance ratio.",
+      "ranked": [
+        [
+          "liec-dc",
+          183
+        ],
+        [
+          "liec-dc",
+          201
+        ],
+        [
+          "liec-dc",
+          194
+        ],
+        [
+          "liec-dc",
+          254
+        ],
+        [
+          "liec-dc",
+          181
+        ]
+      ],
+      "cited": [
+        [
+          "liec-dc",
+          183
+        ],
+        [
+          "liec-dc",
+          201
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 18020.6,
+      "answer": "A voltage divider splits the total supply voltage into fractional portions of constant ratio based on the resistance values in a series circuit [1]. The voltage drop across any individual resistor ($E_n$) is determined by multiplying the total voltage ($E_{total}$) by the ratio of that resistor's resistance ($R_n$) to the total resistance ($R_{total}$), expressed as $E_n = E_{total} \\times (R_n / R_{total})$ [1]. This means the proportion or division of the voltage is fixed regardless of changes in the supply voltage, provided the circuit remains a series configuration [1][2].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "liec-dc",
+          "page": 183,
+          "score": 0.787
+        },
+        {
+          "marker": 2,
+          "doc_id": "liec-dc",
+          "page": 201,
+          "score": 0.7524
+        },
+        {
+          "marker": 3,
+          "doc_id": "liec-dc",
+          "page": 194,
+          "score": 0.7699
+        },
+        {
+          "marker": 4,
+          "doc_id": "liec-dc",
+          "page": 254,
+          "score": 0.749
+        },
+        {
+          "marker": 5,
+          "doc_id": "liec-dc",
+          "page": 181,
+          "score": 0.7516
+        }
+      ]
+    },
+    {
+      "id": "q26",
+      "tag": "compare",
+      "question": "What is the difference between a latch and a flip-flop?",
+      "expect": [
+        [
+          "liec-digital",
+          319
+        ],
+        [
+          "liec-digital",
+          320
+        ]
+      ],
+      "note": "p319: a latch responds to its data inputs while enable is high; p320: a flip-flop responds only on the enable edge.",
+      "ranked": [
+        [
+          "liec-digital",
+          324
+        ],
+        [
+          "liec-digital",
+          308
+        ],
+        [
+          "liec-digital",
+          322
+        ],
+        [
+          "liec-digital",
+          320
+        ],
+        [
+          "liec-digital",
+          323
+        ]
+      ],
+      "cited": [
+        [
+          "liec-digital",
+          324
+        ],
+        [
+          "liec-digital",
+          322
+        ],
+        [
+          "liec-digital",
+          320
+        ],
+        [
+          "liec-digital",
+          323
+        ]
+      ],
+      "refused": false,
+      "latency_ms": 28754.1,
+      "answer": "Based on the provided documents, here is the difference between a latch and a flip-flop:\n\n* **Enable Mechanism:** A flip-flop is defined as a latch circuit with a \"pulse detector\" circuit connected to its enable (E) input [1]. This pulse detector ensures the device is enabled only for a brief moment on either the rising or falling edge of a clock pulse, whereas a standard latch remains enabled while the signal is high [3][4].\n* **Triggering:** Latches respond to inputs whenever the enable signal is high (for however long it remains high) [4], while flip-flops are \"edge-triggered,\" meaning they only respond during the brief transition of the clock signal from low to high (positive edge) or high to low (negative edge) [1][3].\n* **Signal Renaming:** In a flip-flop, the enable signal is renamed to be the \"clock\" signal [4].\n* **State Maintenance:** The invalid state for an S-R flip-flop is maintained only during the short period when the pulse detector allows the latch to be enabled; after this time, the outputs latch into either the set or reset state [5]. Conversely, without an enable signal (as in a standard latch), an invalid output state cannot be maintained [5].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "liec-digital",
+          "page": 324,
+          "score": 0.7671
+        },
+        {
+          "marker": 2,
+          "doc_id": "liec-digital",
+          "page": 308,
+          "score": 0.7445
+        },
+        {
+          "marker": 3,
+          "doc_id": "liec-digital",
+          "page": 322,
+          "score": 0.7549
+        },
+        {
+          "marker": 4,
+          "doc_id": "liec-digital",
+          "page": 320,
+          "score": 0.7404
+        },
+        {
+          "marker": 5,
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 0.7362
+        }
+      ]
+    }
+  ]
+}
