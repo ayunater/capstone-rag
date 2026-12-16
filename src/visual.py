@@ -38,9 +38,10 @@ Cost, measured on the development laptop (8 logical CPUs, no GPU, CPU torch)
 Indexing is therefore an offline, resumable job
 (``scripts/build_visual_index.py``): a page is written to its own file, so a
 killed run continues where it stopped. The builder can pass several rendered
-pages per encoder call (``--batch-size``, default 2); the 12.4 s/page cost
-above was measured one page per call, so batched speed is still to be
-measured. Searching is fast - the query is 24 patches and each document is
+pages per encoder call (``--batch-size``, default 2); a batch of 2 measured
+13.9 s/page on 16 Dec against 12.4 s/page for one page, so batching is for
+the per-batch pause, not speed. Searching is fast - the query is 24 patches and
+each document is
 a block matmul.
 
     python -m src.visual "what states can a process be in"
@@ -372,15 +373,17 @@ def build_document(
     force: bool = False,
     embedder=None,
     progress=None,
+    confirm=None,
 ) -> dict:
     """Encode ``pages`` of one PDF, one file per page, resuming what exists.
 
     Up to ``batch_size`` missing pages are rendered and passed to the encoder
     together; each page is still written to its own file. ``progress(page,
     total, seconds)`` is called once per page (batched pages share the batch
-    time equally) so a long run can print an ETA. A page whose file already
-    exists is skipped, which makes Ctrl-C safe: the next run continues instead
-    of starting over.
+    time equally) so a long run can print an ETA. ``confirm(pages)`` is called
+    before each batch and can return false to stop after the pages already
+    finished. A page whose file already exists is skipped, which makes Ctrl-C
+    safe: the next run continues instead of starting over.
     """
     batch_size = int(batch_size)
     if batch_size < 1:
@@ -455,6 +458,7 @@ def build_document(
     built = 0
     skipped = 0
     dim = 0
+    stopped = False
     batch: list[tuple[int, Path]] = []
 
     def encode_batch() -> None:
@@ -486,7 +490,7 @@ def build_document(
                 progress(page, len(wanted), seconds)
         batch.clear()
 
-    for page in wanted:
+    for position, page in enumerate(wanted):
         target = _page_path(folder, page)
         if not force and target.is_file() and target.stat().st_size > 0:
             encode_batch()
@@ -494,6 +498,23 @@ def build_document(
             if progress is not None:
                 progress(page, len(wanted), 0.0)
             continue
+
+        if not batch and confirm is not None:
+            upcoming: list[int] = []
+            for candidate in wanted[position:]:
+                candidate_path = _page_path(folder, candidate)
+                if (
+                    not force
+                    and candidate_path.is_file()
+                    and candidate_path.stat().st_size > 0
+                ):
+                    break
+                upcoming.append(candidate)
+                if len(upcoming) >= batch_size:
+                    break
+            if not confirm(upcoming):
+                stopped = True
+                break
 
         try:
             rendered = render_page(
@@ -515,6 +536,7 @@ def build_document(
         "pages": len(wanted),
         "built": built,
         "skipped": skipped,
+        "stopped": stopped,
         "dim": dim,
         "seconds": round(time.perf_counter() - started, 1),
     }

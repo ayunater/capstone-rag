@@ -330,6 +330,49 @@ class VisualIndexTest(unittest.TestCase):
                 batch_size=0,
             )
 
+    def test_confirm_false_stops_before_the_first_batch(self) -> None:
+        embedder = FakeEmbedder()
+        asked = []
+        summary = build_document(
+            self.pdf,
+            doc_id="no-start",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=embedder,
+            batch_size=2,
+            confirm=lambda pages: asked.append(pages) or False,
+        )
+        self.assertTrue(summary["stopped"])
+        self.assertEqual(summary["built"], 0)
+        self.assertEqual(embedder.batches, [])
+        self.assertEqual(asked, [[1, 2]])
+        self.assertFalse((self.root / "no-start" / "p0001.npy").exists())
+
+    def test_confirm_no_stops_between_batches(self) -> None:
+        embedder = FakeEmbedder()
+        answers = iter([True, False])
+        asked = []
+
+        def confirm(pages):
+            asked.append(pages)
+            return next(answers)
+
+        summary = build_document(
+            self.pdf,
+            doc_id="second-no",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=embedder,
+            batch_size=2,
+            confirm=confirm,
+        )
+        self.assertTrue(summary["stopped"])
+        self.assertEqual(summary["built"], 2)
+        self.assertEqual(asked, [[1, 2], [3]])
+        self.assertEqual([len(batch) for batch in embedder.batches], [2])
+        self.assertTrue((self.root / "second-no" / "p0002.npy").exists())
+        self.assertFalse((self.root / "second-no" / "p0003.npy").exists())
+
 
 class VisualPagesTest(unittest.TestCase):
     def setUp(self) -> None:

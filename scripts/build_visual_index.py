@@ -13,8 +13,13 @@ call. ``--limit`` builds the first few pages of a document for a quick trial.
 
     python scripts/build_visual_index.py --doc ostep-cpu-intro
     python scripts/build_visual_index.py --limit 8 --doc liec-dc
+    python scripts/build_visual_index.py --no-confirm      # unattended run
     python scripts/build_visual_index.py                 # every corpus page
     python scripts/build_visual_index.py --pdf C:/tmp/x.pdf --doc-id my-notes
+
+In a terminal the builder asks ``Should I start pages X? [y/N]`` before each
+batch; answer ``n`` to stop after the pages already saved. A piped or
+background run skips the question, and ``--no-confirm`` skips it explicitly.
 """
 
 from __future__ import annotations
@@ -127,6 +132,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--force", action="store_true", help="re-encode pages that already exist"
     )
+    parser.add_argument(
+        "--no-confirm",
+        action="store_true",
+        help="do not ask before each batch (unattended runs)",
+    )
     parser.add_argument("--root", metavar="DIR", help="index folder (default: index/visual)")
     args = parser.parse_args(argv)
 
@@ -157,6 +167,18 @@ def main(argv: list[str] | None = None) -> int:
     run_started = time.perf_counter()
     failures = 0
     encoded_total = 0
+    stopped = False
+
+    if args.no_confirm or not sys.stdin.isatty():
+        confirm = None
+    else:
+        def confirm(pages: list[int]) -> bool:
+            label = str(pages[0]) if len(pages) == 1 else f"{pages[0]}-{pages[-1]}"
+            try:
+                reply = input(f"Should I start pages {label}? [y/N] ")
+            except EOFError:
+                return False
+            return reply.strip().lower() in {"y", "yes"}
 
     for pdf, doc_id, pages in planned:
         if args.limit and pages is not None:
@@ -187,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
                 force=args.force,
                 embedder=embedder,
                 progress=progress,
+                confirm=confirm,
             )
         except (VisualError, PageImageError) as exc:
             failures += 1
@@ -199,12 +222,18 @@ def main(argv: list[str] | None = None) -> int:
             f"{human(summary['seconds'])} this run",
             flush=True,
         )
+        if summary.get("stopped"):
+            stopped = True
+            print("  stopped by user; completed pages are saved", flush=True)
+            break
 
     print(
         f"\n{encoded_total} page(s) encoded in {human(time.perf_counter() - run_started)}"
         f"; index at {Path(args.root) if args.root else paths.visual_dir()}",
         flush=True,
     )
+    if stopped:
+        print("stopped by user; rerun the same command to continue", flush=True)
     if failures:
         print(f"{failures} document(s) failed", file=sys.stderr)
         return 1
