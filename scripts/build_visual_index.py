@@ -7,8 +7,9 @@ job, and an app that blocked on it would look broken. Run it once, leave it,
 and ``src.visual`` reads the result.
 
 Each page is written to ``index/visual/<doc_id>/pNNNN.npy`` after encoding, so
-Ctrl-C is safe: the next run skips what exists and continues. ``--limit``
-builds the first few pages of a document for a quick trial.
+Ctrl-C is safe: the next run skips what exists and continues. Up to
+``--batch-size`` pages (default 2) are rendered and passed to the encoder per
+call. ``--limit`` builds the first few pages of a document for a quick trial.
 
     python scripts/build_visual_index.py --doc ostep-cpu-intro
     python scripts/build_visual_index.py --limit 8 --doc liec-dc
@@ -34,6 +35,7 @@ from src.corpus import load_sources  # noqa: E402
 from src.loader import doc_id_for  # noqa: E402
 from src.pageimage import PageImageError  # noqa: E402
 from src.visual import (  # noqa: E402
+    DEFAULT_BATCH_SIZE,
     DEFAULT_DPI,
     DEFAULT_MODEL,
     ColSmolEmbedder,
@@ -114,6 +116,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pages", help="page range for --pdf, e.g. 4,9-12")
     parser.add_argument("--limit", type=int, help="stop after this many pages per document")
     parser.add_argument("--dpi", type=int, default=DEFAULT_DPI)
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=DEFAULT_BATCH_SIZE,
+        metavar="N",
+        help="pages passed to the encoder together (default: %(default)s)",
+    )
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument(
         "--force", action="store_true", help="re-encode pages that already exist"
@@ -174,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
                 pages=pages,
                 dpi=args.dpi,
                 root=args.root,
+                batch_size=args.batch_size,
                 force=args.force,
                 embedder=embedder,
                 progress=progress,

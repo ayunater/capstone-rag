@@ -277,7 +277,7 @@ the form even when the file manager cannot be opened.
 python -m unittest discover -s tests -v
 ```
 
-251 tests, about 31 s. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+254 tests, about half a minute. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -825,8 +825,9 @@ is also in the setup script) into ~1,135 patch vectors of 128 dims and ranks pag
 (`src/visual.py`). `scripts/setup-vision.bat` installs CPU torch,
 `sentence-transformers[image]` and `peft` (the checkpoints are LoRA adapters) and prefetches
 the weights; `scripts/smoke_vision.py` checks one real page encodes. The index is offline and
-resumable, one file per page (`scripts/build_visual_index.py`); measured on the development
-laptop with 500M: 10 s model load, 11.6–13.3 s per 120-DPI page, 0.14 s per query, ~284 KB per
+resumable, one file per page (`scripts/build_visual_index.py`), and pages can be encoded in
+batches (`--batch-size`, default 2; batched speed has not been measured yet); measured on the
+development laptop with 500M (one page per call): 10 s model load, 11.6–13.3 s per 120-DPI page, 0.14 s per query, ~284 KB per
 page, so the 1,712-page corpus is about a 6-hour job and ~500 MB. `scripts/eval_visual.py`
 scores it on the tagged sheet. A 256M run on 16 Dec indexed the four OSTEP chapters (59 pages)
 and scored the 11 answerable questions whose expected document is built (13 skipped): Hit@1

@@ -37,8 +37,11 @@ Cost, measured on the development laptop (8 logical CPUs, no GPU, CPU torch)
 
 Indexing is therefore an offline, resumable job
 (``scripts/build_visual_index.py``): a page is written to its own file, so a
-killed run continues where it stopped. Searching is fast - the query is 24
-patches and each document is a block matmul.
+killed run continues where it stopped. The builder can pass several rendered
+pages per encoder call (``--batch-size``, default 2); the 12.4 s/page cost
+above was measured one page per call, so batched speed is still to be
+measured. Searching is fast - the query is 24 patches and each document is
+a block matmul.
 
     python -m src.visual "what states can a process be in"
     python -m src.visual --docs
@@ -62,6 +65,7 @@ from src.pageimage import PageImageError, render_page
 
 DEFAULT_MODEL = "vidore/colSmol-500M"
 DEFAULT_DPI = 120
+DEFAULT_BATCH_SIZE = 2
 FORMAT = 1
 META_FILE = "meta.json"
 # One page is ~1,135 x 128 float16 for 500M; scoring a whole 557-page document at once
@@ -364,16 +368,23 @@ def build_document(
     dpi: int = DEFAULT_DPI,
     root: str | Path | None = None,
     cache_dir: str | Path | None = None,
+    batch_size: int = DEFAULT_BATCH_SIZE,
     force: bool = False,
     embedder=None,
     progress=None,
 ) -> dict:
     """Encode ``pages`` of one PDF, one file per page, resuming what exists.
 
-    ``progress(page, total, seconds)`` is called after each page so a long run
-    can print an ETA. A page whose file already exists is skipped, which makes
-    Ctrl-C safe: the next run continues instead of starting over.
+    Up to ``batch_size`` missing pages are rendered and passed to the encoder
+    together; each page is still written to its own file. ``progress(page,
+    total, seconds)`` is called once per page (batched pages share the batch
+    time equally) so a long run can print an ETA. A page whose file already
+    exists is skipped, which makes Ctrl-C safe: the next run continues instead
+    of starting over.
     """
+    batch_size = int(batch_size)
+    if batch_size < 1:
+        raise VisualError("batch size must be at least 1")
     path = Path(pdf_path)
     if not path.is_file():
         raise VisualError(f"no such PDF: {path}")
@@ -444,36 +455,56 @@ def build_document(
     built = 0
     skipped = 0
     dim = 0
-    for position, page in enumerate(wanted, start=1):
+    batch: list[tuple[int, Path]] = []
+
+    def encode_batch() -> None:
+        nonlocal built, dim
+        if not batch:
+            return
+        batch_started = time.perf_counter()
+        vectors = encoder.encode_document(
+            [str(rendered) for _, rendered in batch]
+        )
+        if len(vectors) != len(batch):
+            listed = ", ".join(str(page) for page, _ in batch)
+            raise VisualError(
+                f"{identifier} pages {listed}: the encoder returned "
+                f"{len(vectors)} arrays for {len(batch)} images"
+            )
+        seconds = (time.perf_counter() - batch_started) / len(batch)
+        for (page, _), vector in zip(batch, vectors):
+            array = np.asarray(vector, dtype=np.float32)
+            if array.ndim != 2 or 0 in array.shape:
+                raise VisualError(
+                    f"{identifier} p{page}: the encoder returned shape {array.shape}"
+                )
+            _save_vectors(_page_path(folder, page), array)
+            dim = int(array.shape[1])
+            built += 1
+        if progress is not None:
+            for page, _ in batch:
+                progress(page, len(wanted), seconds)
+        batch.clear()
+
+    for page in wanted:
         target = _page_path(folder, page)
         if not force and target.is_file() and target.stat().st_size > 0:
+            encode_batch()
             skipped += 1
             if progress is not None:
                 progress(page, len(wanted), 0.0)
             continue
 
-        page_started = time.perf_counter()
         try:
             rendered = render_page(
                 path, page, dpi=dpi, cache_dir=cache_dir, doc_id=identifier
             )
         except PageImageError as exc:
             raise VisualError(f"{identifier} p{page}: {exc}") from exc
-        vectors = encoder.encode_document([str(rendered.path)])
-        if len(vectors) != 1:
-            raise VisualError(
-                f"{identifier} p{page}: the encoder returned {len(vectors)} arrays for one image"
-            )
-        array = np.asarray(vectors[0], dtype=np.float32)
-        if array.ndim != 2 or 0 in array.shape:
-            raise VisualError(
-                f"{identifier} p{page}: the encoder returned shape {array.shape}"
-            )
-        _save_vectors(target, array)
-        dim = int(array.shape[1])
-        built += 1
-        if progress is not None:
-            progress(page, len(wanted), time.perf_counter() - page_started)
+        batch.append((page, rendered.path))
+        if len(batch) >= batch_size:
+            encode_batch()
+    encode_batch()
 
     if dim:
         meta["dim"] = dim

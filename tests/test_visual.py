@@ -44,6 +44,7 @@ class FakeEmbedder:
         self.model_name = model_name
         self.dim = dim
         self.encoded: list[str] = []
+        self.batches: list[list[str]] = []
         self.queries: list[str] = []
 
     def encode_query(self, texts) -> list[np.ndarray]:
@@ -54,6 +55,7 @@ class FakeEmbedder:
         return [query.copy() for _ in texts]
 
     def encode_document(self, images) -> list[np.ndarray]:
+        self.batches.append([Path(image).name for image in images])
         out = []
         for image in images:
             self.encoded.append(Path(image).name)
@@ -279,6 +281,54 @@ class VisualIndexTest(unittest.TestCase):
             progress=lambda page, total, seconds: seen.append((page, total)),
         )
         self.assertEqual(seen, [(1, 3), (2, 3), (3, 3)])
+
+    def test_pages_are_encoded_in_batches(self) -> None:
+        pdf = make_pdf(
+            self.tmp / "five.pdf", ["one", "two", "three", "four", "five"]
+        )
+        embedder = FakeEmbedder()
+        seen = []
+        summary = build_document(
+            pdf,
+            doc_id="batched",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=embedder,
+            batch_size=2,
+            progress=lambda page, total, seconds: seen.append((page, total)),
+        )
+        self.assertEqual(summary["built"], 5)
+        self.assertEqual([len(batch) for batch in embedder.batches], [2, 2, 1])
+        self.assertEqual(
+            seen, [(1, 5), (2, 5), (3, 5), (4, 5), (5, 5)]
+        )
+
+    def test_a_short_batch_reply_is_refused(self) -> None:
+        class ShortEmbedder(FakeEmbedder):
+            def encode_document(self, images):
+                return super().encode_document(images)[:1]
+
+        with self.assertRaises(VisualError) as caught:
+            build_document(
+                self.pdf,
+                doc_id="short",
+                root=self.root,
+                cache_dir=self.cache,
+                embedder=ShortEmbedder(),
+                batch_size=3,
+            )
+        self.assertIn("3 images", str(caught.exception))
+
+    def test_batch_size_must_be_positive(self) -> None:
+        with self.assertRaises(VisualError):
+            build_document(
+                self.pdf,
+                doc_id="badbatch",
+                root=self.root,
+                cache_dir=self.cache,
+                embedder=FakeEmbedder(),
+                batch_size=0,
+            )
 
 
 class VisualPagesTest(unittest.TestCase):
