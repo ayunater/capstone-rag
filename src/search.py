@@ -183,6 +183,19 @@ class SearchIndex:
             anchor=hit.text,
         )
 
+    def page_text(self, doc_id: str, page: int) -> tuple[str, str]:
+        """``(first chunk id, every chunk of the page)``, or two empty strings.
+
+        The image index finds pages the text index may not know: a scanned page
+        or a figure-only page has no chunks at all. Returning empty strings
+        keeps that page in the result instead of raising, so the caller can
+        still show its number and image.
+        """
+        records = self._by_page.get((doc_id, int(page)))
+        if not records:
+            return "", ""
+        return records[0]["chunk_id"], "\n".join(record["text"] for record in records)
+
     def lexical_index(self) -> lexical.LexicalIndex:
         """The page-level BM25 index, built once and kept."""
         if self._lexical is None:

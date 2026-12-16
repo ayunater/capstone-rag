@@ -1,0 +1,358 @@
+"""Page-image retrieval: MaxSim maths, resumable page files, ranking order.
+
+No torch and no model download: a fake embedder gives each page number a known
+patch matrix, so the expected ranking is arithmetic. The renderer is the real
+one on a three-page test PDF, so the path convention is exercised too.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+from src.search import SearchIndex
+from src import visual as visual_module
+from src.visual import (
+    ColSmolEmbedder,
+    VisualError,
+    VisualIndex,
+    build_document,
+    main,
+    max_sim,
+    visual_pages,
+)
+from tests.helpers import make_pdf
+
+_PAGE = re.compile(r"-p(\d+)-d\d+\.png$")
+
+
+class FakeEmbedder:
+    """Query is two patches (e0, e1); a page's patches depend on its number.
+
+    p1 has neither query direction (0.0), p2 has the first (1.0), p3 has both
+    (2.0), so the only correct ranking is p3, p2, p1.
+    """
+
+    def __init__(self, model_name: str = "fake-colsmol", dim: int = 4) -> None:
+        self.model_name = model_name
+        self.dim = dim
+        self.encoded: list[str] = []
+        self.queries: list[str] = []
+
+    def encode_query(self, texts) -> list[np.ndarray]:
+        self.queries.extend(texts)
+        query = np.zeros((2, self.dim), dtype=np.float32)
+        query[0, 0] = 1.0
+        query[1, 1] = 1.0
+        return [query.copy() for _ in texts]
+
+    def encode_document(self, images) -> list[np.ndarray]:
+        out = []
+        for image in images:
+            self.encoded.append(Path(image).name)
+            match = _PAGE.search(Path(image).name)
+            if match is None:
+                raise AssertionError(f"unexpected render name {image}")
+            page = int(match.group(1))
+            vectors = np.zeros((2, self.dim), dtype=np.float32)
+            if page == 1:
+                vectors[0, 2] = 1.0
+                vectors[1, 3] = 1.0
+            elif page == 2:
+                vectors[0, 0] = 1.0
+                vectors[1, 2] = 1.0
+            else:
+                vectors[0, 0] = 1.0
+                vectors[1, 1] = 1.0
+            out.append(vectors)
+        return out
+
+
+class MaxSimTest(unittest.TestCase):
+    def test_sums_the_best_match_per_query_patch(self) -> None:
+        query = np.array([[1, 0], [0, 1]], dtype=np.float32)
+        page = np.array([[1, 0], [0.5, 0.5]], dtype=np.float32)
+        # patch 0 best = 1.0 (row 0), patch 1 best = 0.5 (row 1 or 2)
+        self.assertAlmostEqual(max_sim(query, page), 1.5)
+
+    def test_rejects_mismatched_dimensions(self) -> None:
+        with self.assertRaises(VisualError):
+            max_sim(np.ones((2, 3)), np.ones((2, 4)))
+
+    def test_rejects_empty_or_wrong_rank(self) -> None:
+        with self.assertRaises(VisualError):
+            max_sim(np.ones((0, 4)), np.ones((2, 4)))
+        with self.assertRaises(VisualError):
+            max_sim(np.ones((4,)), np.ones((2, 4)))
+
+    def test_multi_token_page_beats_a_single_match(self) -> None:
+        query = np.array([[1, 0], [0, 1]], dtype=np.float32)
+        both = np.array([[1, 0], [0, 1]], dtype=np.float32)
+        one = np.array([[1, 0], [1, 0], [1, 0]], dtype=np.float32)
+        self.assertGreater(max_sim(query, both), max_sim(query, one))
+
+
+class VisualIndexTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.pdf = make_pdf(self.tmp / "notes.pdf", ["one", "two", "three"])
+        self.root = self.tmp / "visual"
+        self.cache = self.tmp / "pages"
+        self.embedder = FakeEmbedder()
+        self.summary = build_document(
+            self.pdf,
+            doc_id="notes",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=self.embedder,
+        )
+
+    def index(self) -> VisualIndex:
+        return VisualIndex.load(self.root)
+
+    def test_writes_one_file_per_page_and_metadata(self) -> None:
+        self.assertEqual(self.summary["built"], 3)
+        self.assertEqual(self.summary["skipped"], 0)
+        folder = self.root / "notes"
+        files = sorted(path.name for path in folder.glob("p*.npy"))
+        self.assertEqual(files, ["p0001.npy", "p0002.npy", "p0003.npy"])
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["format"], 1)
+        self.assertEqual(meta["doc_id"], "notes")
+        self.assertEqual(meta["model"], "fake-colsmol")
+        self.assertEqual(meta["pages"], 3)
+        self.assertEqual(meta["dim"], 4)
+        loaded = np.load(folder / "p0003.npy", allow_pickle=False)
+        self.assertEqual(loaded.dtype, np.float16)
+        self.assertEqual(loaded.shape, (2, 4))
+
+    def test_search_ranks_by_maxsim(self) -> None:
+        hits = self.index().search("anything", k=3, embedder=FakeEmbedder())
+        self.assertEqual([hit.page for hit in hits], [3, 2, 1])
+        self.assertAlmostEqual(hits[0].score, 2.0)
+        self.assertAlmostEqual(hits[1].score, 1.0)
+        self.assertAlmostEqual(hits[2].score, 0.0)
+        self.assertTrue(all(hit.doc_id == "notes" for hit in hits))
+
+    def test_k_limits_the_result(self) -> None:
+        hits = self.index().search("anything", k=1, embedder=FakeEmbedder())
+        self.assertEqual([hit.page for hit in hits], [3])
+
+    def test_empty_question_is_refused(self) -> None:
+        with self.assertRaises(VisualError):
+            self.index().search("   ", embedder=FakeEmbedder())
+
+    def test_searches_only_the_built_document(self) -> None:
+        index = self.index()
+        hits = index.search("anything", k=3, doc_id="notes", embedder=FakeEmbedder())
+        self.assertEqual(len(hits), 3)
+        with self.assertRaises(VisualError):
+            index.search("anything", doc_id="elsewhere", embedder=FakeEmbedder())
+
+    def test_resume_skips_pages_that_already_exist(self) -> None:
+        embedder = FakeEmbedder()
+        again = build_document(
+            self.pdf,
+            doc_id="notes",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=embedder,
+        )
+        self.assertEqual(again["built"], 0)
+        self.assertEqual(again["skipped"], 3)
+        self.assertEqual(embedder.encoded, [])
+
+    def test_a_partial_build_finishes_only_the_missing_pages(self) -> None:
+        (self.root / "notes" / "p0002.npy").unlink()
+        embedder = FakeEmbedder()
+        again = build_document(
+            self.pdf,
+            doc_id="notes",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=embedder,
+        )
+        self.assertEqual(again["built"], 1)
+        self.assertEqual(again["skipped"], 2)
+        self.assertEqual(len(embedder.encoded), 1)
+
+    def test_force_re_encodes_every_page(self) -> None:
+        embedder = FakeEmbedder()
+        again = build_document(
+            self.pdf,
+            doc_id="notes",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=embedder,
+            force=True,
+        )
+        self.assertEqual(again["built"], 3)
+        self.assertEqual(len(embedder.encoded), 3)
+
+    def test_a_changed_pdf_needs_force(self) -> None:
+        edited = make_pdf(self.tmp / "notes.pdf", ["one", "two", "three!"])
+        with self.assertRaises(VisualError):
+            build_document(
+                edited,
+                doc_id="notes",
+                root=self.root,
+                cache_dir=self.cache,
+                embedder=FakeEmbedder(),
+            )
+        forced = build_document(
+            edited,
+            doc_id="notes",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=FakeEmbedder(),
+            force=True,
+        )
+        self.assertEqual(forced["built"], 3)
+
+    def test_a_different_model_needs_force(self) -> None:
+        with self.assertRaises(VisualError):
+            build_document(
+                self.pdf,
+                doc_id="notes",
+                root=self.root,
+                cache_dir=self.cache,
+                embedder=FakeEmbedder("other-colsmol"),
+            )
+
+    def test_search_refuses_an_encoder_for_another_model(self) -> None:
+        with self.assertRaises(VisualError):
+            self.index().search("anything", embedder=FakeEmbedder("other-colsmol"))
+
+    def test_missing_index_names_the_build_script(self) -> None:
+        with self.assertRaises(VisualError) as caught:
+            VisualIndex.load(self.tmp / "nowhere")
+        self.assertIn("build_visual_index.py", str(caught.exception))
+
+    def test_unknown_document_lists_the_built_ones(self) -> None:
+        with self.assertRaises(VisualError) as caught:
+            VisualIndex.load(self.root, doc_id="other")
+        self.assertIn("notes", str(caught.exception))
+
+    def test_pages_limit_builds_a_subset(self) -> None:
+        summary = build_document(
+            self.pdf,
+            doc_id="first-two",
+            pages=[1, 2],
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=FakeEmbedder(),
+        )
+        self.assertEqual(summary["pages"], 2)
+        hits = VisualIndex.load(self.root).search(
+            "anything", k=5, doc_id="first-two", embedder=FakeEmbedder()
+        )
+        self.assertEqual([hit.page for hit in hits], [2, 1])
+
+    def test_out_of_range_pages_are_refused(self) -> None:
+        with self.assertRaises(VisualError):
+            build_document(
+                self.pdf,
+                doc_id="bad",
+                pages=[4],
+                root=self.root,
+                cache_dir=self.cache,
+                embedder=FakeEmbedder(),
+            )
+
+    def test_progress_is_called_once_per_page(self) -> None:
+        seen = []
+        build_document(
+            self.pdf,
+            doc_id="progress",
+            root=self.root,
+            cache_dir=self.cache,
+            embedder=FakeEmbedder(),
+            progress=lambda page, total, seconds: seen.append((page, total)),
+        )
+        self.assertEqual(seen, [(1, 3), (2, 3), (3, 3)])
+
+
+class VisualPagesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.pdf = make_pdf(self.tmp / "notes.pdf", ["one", "two", "three"])
+        self.root = self.tmp / "visual"
+        build_document(
+            self.pdf,
+            doc_id="notes",
+            root=self.root,
+            cache_dir=self.tmp / "pages",
+            embedder=FakeEmbedder(),
+        )
+
+    def test_joins_the_page_text_and_keeps_pages_without_text(self) -> None:
+        records = [
+            {"chunk_id": "c1", "doc_id": "notes", "page": 1, "text": "first chunk"},
+            {"chunk_id": "c2", "doc_id": "notes", "page": 1, "text": "second chunk"},
+            {"chunk_id": "c3", "doc_id": "notes", "page": 2, "text": "page two"},
+        ]
+        vectors = np.ones((3, 4), dtype=np.float32)
+        text_index = SearchIndex(vectors, records)
+        visual = VisualIndex.load(self.root, doc_id="notes")
+        pages = visual_pages(
+            "anything",
+            k=3,
+            index=text_index,
+            visual=visual,
+            embedder=FakeEmbedder(),
+        )
+        self.assertEqual([page.page for page in pages], [3, 2, 1])
+        by_page = {page.page: page for page in pages}
+        self.assertEqual(by_page[1].text, "first chunk\nsecond chunk")
+        self.assertEqual(by_page[1].chunk_id, "c1")
+        self.assertEqual(by_page[3].text, "")
+        self.assertEqual(by_page[3].chunk_id, "")
+        self.assertAlmostEqual(by_page[3].score, 2.0)
+
+    def test_cli_prints_rank_score_and_page(self) -> None:
+        from io import StringIO
+        from unittest import mock
+
+        visual = VisualIndex.load(self.root, doc_id="notes")
+        with mock.patch.object(
+            VisualIndex, "load", return_value=visual
+        ), mock.patch.object(
+            visual_module, "ColSmolEmbedder", lambda model: FakeEmbedder(model)
+        ), mock.patch("sys.stdout", new=StringIO()) as out:
+            code = main(["anything", "-k", "2", "--doc", "notes"])
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertIn("1.   2.00  notes p3", text)
+        self.assertIn("2.   1.00  notes p2", text)
+        self.assertNotIn("p1", text)
+
+
+class ColSmolEmbedderTest(unittest.TestCase):
+    def test_constructing_does_not_load_torch(self) -> None:
+        embedder = ColSmolEmbedder("vidore/colSmol-256M")
+        self.assertEqual(embedder.model_name, "vidore/colSmol-256M")
+        self.assertIsNone(embedder._model)
+
+    def test_missing_dependency_becomes_a_setup_hint(self) -> None:
+        embedder = ColSmolEmbedder("vidore/colSmol-256M")
+        with mock.patch.dict(
+            sys.modules, {"torch": None, "sentence_transformers": None}
+        ):
+            with self.assertRaises(VisualError) as caught:
+                embedder.encode_query(["x"])
+        self.assertIn("setup-vision.bat", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

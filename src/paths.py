@@ -128,8 +128,18 @@ def vectors_dir() -> Path:
 
 
 def pages_dir() -> Path:
-    """Rendered page images (January: the page-image retriever and the UI)."""
+    """Rendered page images (the page panel and the page-image retriever)."""
     return index_dir() / "pages"
+
+
+def visual_dir() -> Path:
+    """Page-image vectors, one folder per document (``src.visual``).
+
+    Separate from ``vectors/`` because they are a different kind of vector -
+    871 patch vectors per page, not one - and because the folder can be absent
+    on an install that never built the image index.
+    """
+    return index_dir() / "visual"
 
 
 def uploads_dir() -> Path:

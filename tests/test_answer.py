@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
 from unittest import mock
 
 import numpy as np
 
-from src import llm, settings
+from src import llm, paths, settings
 from src.answer import (
     NOT_FOUND,
     ask,
@@ -39,6 +41,17 @@ HITS = [
 
 
 class AnswerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        # Never read the developer's real settings.json: answer_model is a
+        # per-machine choice and would change the expected default here.
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        patcher = mock.patch.dict(
+            os.environ, {paths.HOME_ENV: self._tmp.name}, clear=True
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_prompt_numbers_sources_and_states_pages(self) -> None:
         messages = build_messages("What is a process?", HITS)
 

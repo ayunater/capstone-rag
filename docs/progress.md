@@ -3,8 +3,9 @@
 Capstone: a desktop multimodal RAG assistant for technical PDFs. Ask a question, get an
 answer grounded in your own documents, with the document and page cited, and the cited
 page image shown beside the answer. Text retrieval comes first; a cited page is rendered on demand so a diagram can be read
-beside the answer. A second, page-image retriever (ColSmol) was cut from scope at the end of
-week 4; the reason is in the known limits.
+beside the answer. The second, page-image retriever (ColSmol) is the final feature: it encodes
+rendered pages and ranks them by MaxSim. Earlier notes that it was cut from scope at the end
+of week 4 were wrong and were corrected on 16 Dec; its cost and limits are in the known limits.
 
 Everything below is implemented, run on real files, and committed.
 
@@ -35,10 +36,16 @@ the upload is saved under `index/uploads`, embedded on this machine and listed b
 bundled demo library rather than replacing it. Since week 4 the upload runs as a background
 job: the window polls `GET /api/upload/status`, shows percent and chunks embedded, and
 `POST /api/upload/cancel` stops it after the current embedding batch and removes the saved
-copy and partial chunk file. History became a real page on 31 Dec; the clean-machine install is next. On 2 Jan the
-model backend moved from Ollama to LM Studio and the corpus was re-embedded; LM Studio serves an
-OpenAI-compatible API on the same machine. ColSmol was cut from scope at the end of week 4 and is
-recorded as a known limit, not as pending work.
+copy and partial chunk file. History became a real page on 31 Dec; the author reports the installer works on the college
+system and installs the Python packages, but a clean-VM confirmation is still open (item 5.2).
+On 31 Dec the model backend moved from Ollama to LM Studio and the corpus was re-embedded; LM Studio serves an
+OpenAI-compatible API on the same machine. Page-image retrieval (ColSmol) is the final feature,
+built in `src/visual.py` with its own offline index; the four OSTEP chapters (59 pages) are
+indexed and a partial Phase 2 score on the 11 questions with built documents is recorded in
+`docs/eval/visual-eval.md` (13 questions skipped, remaining documents not built). The earlier
+"cut" notes were corrected on 16 Dec. The author's 16 Dec estimate is 70–80% complete, with a self-set planned
+final date of 31 Dec (not a mentor-imposed deadline; 15 Jan is the hard submission limit);
+January is report and submission only.
 
 ## 2. What is built
 
@@ -49,12 +56,12 @@ recorded as a known limit, not as pending work.
 | `src/corpus.py` | 127 | reads the corpus manifest, warns on pages with no text, builds all chunk files; maps document ids to manifest titles for the prompt (id as fallback); `bundle` flag defaults to true (OSTEP chapters mark it false) |
 | `src/version.py` | 26 | reads the root `VERSION` file once; `src/server.py` and `installer.iss` both use that string |
 | `src/packaging.py` | 75 | builds the PyInstaller `datas` payload: only `bundle`-true manifest PDFs and their chunk/vector files, plus `web/dist`, `VERSION` and non-PDF data; leaves OSTEP, uploads and the page cache out |
-| `src/paths.py` | 157 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
+| `src/paths.py` | 167 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/logs.py` | 103 | one rotating log file and hooks for uncaught exceptions; the folder opens from Settings |
 | `src/embed.py` | 411 | chunks to 768-d vectors through LM Studio with the model's task prefixes, cached by chunk hash, model and prefix |
 | `src/llm.py` | 239 | one OpenAI-compatible client for LM Studio: model list, chat and SSE streaming with thinking off by default; transport drops become a retryable error and read timeouts name the Request timeout setting |
-| `src/search.py` | 442 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
+| `src/search.py` | 455 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
 | `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
 | `src/answer.py` | 422 | retrieved pages, numbered and labelled with their manifest title, become the prompt; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
 | `src/chat.py` | 197 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
@@ -65,7 +72,7 @@ recorded as a known limit, not as pending work.
 | `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
 | `web/` | 4,822 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button and a progress bar with percentage, chunks embedded and a Cancel button while indexing, streamed conversation with clickable `[n]` and a Stop button (or Escape) that cancels the generation and keeps the partial text marked not saved, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), first-run LM Studio banner; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
-| `tests/` | 16 test files | 227 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library (including cleanup after a cancelled embedding), evaluation, page rendering, prompt titles, the LM Studio transport (including timeouts), version/packaging honesty (one `VERSION`, non-bundled PDFs and index files left out of the installer), and the loopback API, including upload progress, cancel cleanup, a second upload refused while one runs, removal, a closed reader, the first-run setup probe, settings validation, suggestion filtering and log setup |
+| `tests/` | 17 test files | 251 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library (including cleanup after a cancelled embedding), evaluation, page rendering, page-image retrieval (MaxSim, resumable builds, model/PDF guards, ranking, CLI), prompt titles, the LM Studio transport (including timeouts), version/packaging honesty (one `VERSION`, non-bundled PDFs and index files left out of the installer), and the loopback API, including upload progress, cancel cleanup, a second upload refused while one runs, removal, a closed reader, the first-run setup probe, settings validation, suggestion filtering and log setup |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges, and `bundle: false` on the four OSTEP chapters |
 | `LICENSE`, `THIRD_PARTY.md` | — | MIT for the project code; per-document terms and sources, including why OSTEP is not redistributed in the installer |
 | `scripts/fetch_ostep.py` | 82 | downloads the four free OSTEP chapters from the official URLs into `data/pdfs/` for a local checkout |
@@ -74,11 +81,19 @@ recorded as a known limit, not as pending work.
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
 | `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
-| `scripts/setup-vision.bat` | 60 | unused after the ColSmol cut; kept so the decision can be revisited |
-| `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode, before retrieval depends on it |
+| `scripts/setup-vision.bat` | 60 | one-time setup for the page-image retriever: upgrades pip, installs CPU torch/torchvision, `sentence-transformers[image]` and `peft`, and prefetches the ColSmol-256M and 500M weights |
+| `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode (fp32 on CPU), before retrieval depends on it |
+| `src/visual.py` | 583 | page-image retrieval: ColSmol-256M embedder (fp32 CPU torch), MaxSim score, resumable per-document index under `index/visual/<doc>/pNNNN.npy`, search and CLI |
+| `scripts/build_visual_index.py` | 207 | offline, resumable index builder: renders each page, encodes it, writes one `.npy` per page with progress and ETA; `--limit`, `--doc`, `--pdf`, `--force` |
+| `scripts/eval_visual.py` | 167 | Phase 2 retrieval score on the tagged sheet: Hit@1, Hit@5, MRR, per-question ranks, query time; skips questions whose expected document has no built index and counts them; writes `docs/eval/visual-eval.json` |
+| `tests/test_visual.py` | 358 | MaxSim maths, resumable/forced builds, changed-PDF and wrong-model guards, ranking order, page-text joining, CLI, missing-dependency message; fake embedder, no torch |
+| `docs/eval/visual-eval.md` | — | Partial Phase 2 result on the four OSTEP chapters (59 pages): 11/24 questions scored, 13 skipped, Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, q09 figure rank 1; caveats and pending full build |
+| `docs/eval/visual-eval.json` | — | Raw per-question ranks and top-k pages from that partial run; mean warm query 0.19 s |
+| `docs/eval/qwen-9b-perf.md` | — | qwen3.5-9b short performance check (3 questions): preloaded/warm state (load time not recorded), retrieval, first piece, total, citations, and why it is not a hand-score benchmark |
+| `docs/eval/qwen-9b-perf.json` | — | Raw timings and answers from that 3-question check |
 | `scripts/run_hand_score.py` | 165 | runs the fixed 24-answer set (every answerable question) through `evaluate(..., answers=True)` and writes raw answers, sources and latency for hand scoring; it never labels an answer |
-| `docs/eval/hand-score-02-jan.md` | — | hand-scored answer-quality results (2 Jan): per-question scores and reasons, counts by tag, full answers |
-| `docs/eval/hand-score-02-jan.json` | — | raw answers from that run: evidence note, retrieved and cited pages, latency, full answer |
+| `docs/eval/hand-score-31-dec.md` | — | hand-scored answer-quality results (31 Dec): per-question scores and reasons, counts by tag, full answers |
+| `docs/eval/hand-score-31-dec.json` | — | raw answers from that run: evidence note, retrieved and cited pages, latency, full answer |
 
 Current numbers: **8 documents, 2,236 pages on disk, 1,712 selected pages (1,706 with text),
 5,988 chunks**, 5.5 MB of chunk JSON, and **5,988 vectors of 768 dimensions, 18.9 MB of `.npz`**.
@@ -242,13 +257,16 @@ rejections are recorded in `docs/hybrid-ranking.md`.
 figure questions are like that. So the page stage renders each page with PyMuPDF at a fixed
 DPI rather than harvesting bitmaps: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
-figure detector. The renderer landed 19 Dec and the pane that shows these PNGs is built. That is the whole
-page-image stage that ships: a page is rendered only when an answer cites it, so a diagram is
-readable beside the text without a second index. The ColSmol page retriever was cut at the end
-of week 4: it needed a separate CPU torch stack, its own embedding pass over 1,706 pages, and a
-second evaluation, which a six-week diploma build cannot carry alongside the desktop app. The
-rendering code and `scripts/setup-vision.bat` stay for a later attempt; nothing at runtime
-depends on them.
+figure detector. The renderer landed 19 Dec and the pane that shows these PNGs is built. `src/pageimage.py` renders each page with PyMuPDF at a fixed
+DPI: one render per cited page, cached on disk by document hash,
+DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
+figure detector. The second stage, **page-image retrieval** (`src/visual.py`), encodes those
+renders with ColSmol-256M on CPU torch into ~871 patch vectors of 128 dims per page and ranks
+pages by MaxSim (sum over query patches of the best page-patch dot product). It is the final
+feature; the index is built offline and resumable by `scripts/build_visual_index.py` because a
+page costs ~9 s on CPU, and `scripts/eval_visual.py` scores it on the tagged sheet. No OCR is
+involved: the image retriever ranks pages, it never turns a picture into quoted text. Earlier
+notes that ColSmol was cut at the end of week 4 were wrong and were corrected on 16 Dec.
 
 **t. The desktop window is a view over the session, not a second pipeline.**
 The front end is React + Vite in `web/`, but it holds no retrieval logic: `src/server.py` wraps
@@ -273,7 +291,7 @@ but four of its engineering decisions apply here; two are deliberately deferred.
 | --- | --- | --- | --- |
 | Per-user app data | `AppPaths` writes to `%APPDATA%` because `Program Files` is not writable | `src/paths.py` | adopted 8 Dec |
 | One settings owner | `AppSettings` is the only class touching `settings.properties` | `src/settings.py`, with atomic save and corrupt-file recovery | adopted 8 Dec |
-| Automated tests | 12 test files, about 159 checks | `tests/`, 227 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
+| Automated tests | 12 test files, about 159 checks | `tests/`, 17 test files, 251 checks; standard library only, the API tests bind an ephemeral loopback port | adopted 8 Dec |
 | Verification table | `RELEASING.md` lists what was built, installed and launched per format | README "What is verified (and what is not)" | adopted 8 Dec |
 | Render service | lazy page rendering, newest request first, bounded cache, failed pages remembered | `src/pageimage.py`: render a cited page to PNG, cached by document hash, DPI and page number | built 19 Dec; panel in week 4 |
 | README as public face | badges, screenshots, shortcut table | deferred until the UI exists | March |
@@ -344,7 +362,7 @@ copying its structure would add folders without adding function.
     that holds Figure 4.2 and the definition of the blocked state — sits at rank 30, so the
     model wrote that the document "does not provide a detailed definition", which is false.
     The answer still looked right, and only the page list exposed the wrong source. That is
-    the case for a lexical component in ranking and for the January page-image retriever:
+    the case for a lexical component in ranking and for the page-image retriever:
     the figure that answers the question is one the text stage never showed the model.
 12. **A lexical second opinion fixed the figure page, and a smaller version of the miss is
     still on record.** Page-level BM25 fused with cosine by rank, plus the repeated-term
@@ -419,10 +437,10 @@ the before column for the 19 Dec milestone. A second tagger is still open, so it
 not a final score.
 
 After the LM Studio re-embed, the retrieval-only re-run on the same 29 questions gave **24/24
-inside the top 5, 12/24 at rank 1 (Hit@1 50%) and MRR 0.69** (`docs/eval/phase1-text.md`); the 2
-Jan 24-answer run below also put an expected page first in 12 of 24.
+inside the top 5, 12/24 at rank 1 (Hit@1 50%) and MRR 0.69** (`docs/eval/phase1-text.md`); the 31
+Dec 24-answer run below also put an expected page first in 12 of 24.
 
-### Hand-scored answers, 2 Jan 2027
+### Hand-scored answers, 31 Dec 2026
 
 The Phase 1 table scores citations, not prose. The fixed 24-answer set — every answerable question in
 `data/questions.jsonl` (q01–q13, q16–q26), with the five refusal questions excluded — was run through
@@ -443,10 +461,10 @@ answer was read against its evidence note in `docs/eval/ground-truth.md`:
   and assigned the scores; it is one model and one run. q16 is the score another grader could
   reasonably call wrong.
 
-The script is `python scripts/run_hand_score.py --out docs/eval/hand-score-02-jan.json`; it runs
+The script is `python scripts/run_hand_score.py --out docs/eval/hand-score-31-dec.json`; it runs
 `evaluate(..., answers=True)` for the 24 answerable questions and saves question, evidence note,
 retrieved and cited pages, latency and full answer. Scores and the complete answers are in
-`docs/eval/hand-score-02-jan.md`.
+`docs/eval/hand-score-31-dec.md`.
 
 ## 6. Corpus and licensing
 
@@ -490,13 +508,27 @@ from.
 | 28 Dec | second visual pass against the Stratify reference (full-bleed layout, Inter, bento cards, detached composer); fixed the cited-page viewer passing `doc_id` where the pane read `doc`; added `POST /api/upload` and the plus/Documents flow that keeps the demo library beside user PDFs | done, upload embedded and asked in the window; `pane-check.mjs` drives row, `[n]` and enlarged view with no console errors; 171 tests; rebuilt installer's exe uploaded, listed and rendered a PDF in a clean home |
 | 29 Dec | reskinned as **pixeloPDF**: terminal-style black/white themes (JetBrains Mono + Space Mono, titled panes, `$` prompt), recent questions, and a remove button for uploads. Hardened the loopback API (one cached index, session cap and ask lock, Host check, injected token, body caps, body drain) and made answers citation-aware: out-of-range `[n]` dropped, cited pages sorted first, `retrieved` pills, and a refusal only when the reply is/starts with the refusal sentence | done, 189 tests; `pane-check.mjs` order-independent and green; upload → list → remove exercised through the served page; installer not rebuilt after the rename |
 | 30 Dec | **Settings:** replaced the placeholder with a real page — answer model, `top_k`, hybrid ranking, base URL, timeout, read-only embedding model, an Ollama Test button that lists installed and missing models with `ollama pull` commands, and an Open log folder action. `POST /api/settings` validates keys, types and ranges, refuses the embedding model, saves atomically and applies to the next question; `top_k` is now actually read by `ask()`. **Logging:** `src/logs.py` writes one rotating file and records uncaught main-thread and worker-thread exceptions. **Viewer:** the enlarged page keeps its natural size and scrolls instead of shrinking to fit. **First run:** `GET /api/setup` asks Ollama on launch; when the daemon is down or a model is missing, a banner says so, prints the exact `ollama pull` line and offers Check again, instead of letting the first question fail with an error string. **CI:** Windows workflow runs the unittest suite and the web build. **Mark and palette:** a revised icon (lime tile, dark page, pixel `P`, magnifier) and a deeper slate ground with a token-driven lime glow that the white theme switches off; screenshots regenerated | done, 199 tests; live settings read/save and six refusals checked through the API; Ollama test found both models; `pane-check.mjs` measures the lightbox scroll (1138 > 820) and passes over the new palette; Settings, Documents, empty, answer, zoom and first-run screenshots captured with no console errors; the banner was verified by pointing the base URL at a closed port, then the default was restored |
-| 31 Dec | **History:** answers are saved in this browser's `localStorage` as a conversation (question, answer, model, source metadata and thumbnail URLs, no image bytes); the session id is the entry id, so a follow-up replaces its row. The page lists the last 20 with turn and source counts, reopens one with its scope and first cited page, deletes one, or clears the list after a confirm. **Follow-ups:** the rewrite now also requires a question of eight words or fewer, so a long new question that opens with "that" or "so" is no longer prepended with the previous one. **Scope:** ColSmol was cut from the plan and the docs now say so | done, 201 tests; a live answer was saved, survived a reload, reopened with its question and source count, and deleted; no console errors |
-| 2 Jan | **Backend:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the pixel-art tile was redrawn as a basic lime rounded tile with one bold dark `P`, because the detailed mark turned to noise at 16-32 px on the title bar and taskbar; the 1024-px render became the 512-px tile, multi-size `.ico`, favicon and inline `Logo.jsx`, and screenshots were re-taken. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs`, the history reload check and `stop-check.mjs` passed; first-run banner checked against a closed port; 227 tests | done, 227 tests; prompt sources now use the manifest title instead of the slug, with the id as fallback; Stop (or Escape) aborts the stream, the closed reader ends generation and releases the session lock, the partial answer stays marked not saved and out of History, and a question asked before the lock frees waits and retries; a socket timeout names the seconds and the Request timeout setting; the elapsed-seconds label was mixing `Date.now()` with `performance.now()` and showing a nine-digit number, now fixed; screenshots Settings, answer, empty, first-run, History and stopped regenerated; the LM Studio build is slower than Ollama but stayed up **Packaging and licences:** one `VERSION` file (0.2) now feeds the server health/logs and `installer.iss`; OSTEP terms were checked against the official preface (free PDF, copyrighted, link rather than copy) so the four chapters are marked `bundle: false`, excluded with their chunks and vectors from the PyInstaller payload by `src/packaging.py`, and fetched only by the tested `scripts/fetch_ostep.py`; suggestion cards skip documents absent from the index; `LICENSE` (MIT) and `THIRD_PARTY.md` were added. README paths were made generic, `.env.example` was added, and a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite and refreshed `requirements.lock.txt`. `scripts/make_source_zip.py` wrote a clean `dist/pixeloPDF-source.zip` (tracked files only, no build/cache/local PDFs). The installer was not rebuilt after these changes and a clean-machine install is still not run. **Upload progress and cancel:** uploads run as a background job (`POST /api/upload` answers 202, `GET /api/upload/status` reports stage/done/total/percent, `POST /api/upload/cancel` stops between embedding batches); the Documents page shows a progress bar, percent and chunks embedded with a Cancel button, and a cancel removes the saved copy, partial chunk file and any late registry entry; one upload at a time. `web/scripts/upload-check.mjs` drove progress and Cancel in Edge on a synthetic 120-page PDF (360 chunks, 36% at 128/360), then added and removed a small PDF. **Hand-scored answers:** the fixed 24-answer set (every answerable question, five refusal questions excluded) ran on LM Studio `qwen3.5-4b` through `scripts/run_hand_score.py` (550.7 s, mean 22.9 s per answer) and was scored by hand against `docs/eval/ground-truth.md`: 20 correct, 4 partly, 0 wrong; all 24 cited an expected page. Partly: q05 (loading only, no stack/heap/I/O), q09 (Ready→Blocked instead of Running→Blocked), q16 (led with the relay-circuit sense, OS sense second), q19 (states right, cross-coupled NOR feedback omitted). Not blind, one model, one run. 227 tests. |
+| 31 Dec | **History:** answers are saved in this browser's `localStorage` as a conversation (question, answer, model, source metadata and thumbnail URLs, no image bytes); the session id is the entry id, so a follow-up replaces its row. The page lists the last 20 with turn and source counts, reopens one with its scope and first cited page, deletes one, or clears the list after a confirm. **Follow-ups:** the rewrite now also requires a question of eight words or fewer, so a long new question that opens with "that" or "so" is no longer prepended with the previous one. **Scope:** the earlier note that ColSmol was cut at the end of week 4 was wrong and was corrected on 16 Dec; page-image retrieval is the final feature, its code is built and the four OSTEP chapters (59 pages) are indexed with a partial Phase 2 score on 11 questions (Hit@1 5/11, Hit@5 9/11, MRR 0.58, q09 figure rank 1; 13 skipped; `docs/eval/visual-eval.md`), while the full-corpus index build remains <br>**Backend and endgame:** moved both models from Ollama to LM Studio after Ollama's GPU runner kept dropping jobs. `src/ollama.py` became `src/llm.py`, a small OpenAI-compatible client (`GET /v1/models`, `POST /v1/embeddings`, `POST /v1/chat/completions` with SSE); Qwen's thinking is disabled per request because this GGUF ignored every prompt-side switch. Defaults are `lmstudio`, `http://127.0.0.1:1234/v1`, `text-embedding-nomic-embed-text-v1.5` and `qwen3.5-4b`; the corpus was re-embedded in 99.5 s (5,988 vectors, 768-d). The Setup probe and Settings Test now list LM Studio model ids and load hints instead of `ollama pull` commands. **Icon:** the pixel-art tile was redrawn as a basic lime rounded tile with one bold dark `P`, because the detailed mark turned to noise at 16-32 px on the title bar and taskbar; the 1024-px render became the 512-px tile, multi-size `.ico`, favicon and inline `Logo.jsx`, and screenshots were re-taken. **Verified:** a live ask returned three citations in 18.5 s (first piece 12.4 s), the window in 25.5 s; `pane-check.mjs`, the history reload check and `stop-check.mjs` passed; first-run banner checked against a closed port; 251 tests | done, 201 tests; a live answer was saved, survived a reload, reopened with its question and source count, and deleted; no console errors <br>done, 251 tests; prompt sources now use the manifest title instead of the slug, with the id as fallback; Stop (or Escape) aborts the stream, the closed reader ends generation and releases the session lock, the partial answer stays marked not saved and out of History, and a question asked before the lock frees waits and retries; a socket timeout names the seconds and the Request timeout setting; the elapsed-seconds label was mixing `Date.now()` with `performance.now()` and showing a nine-digit number, now fixed; screenshots Settings, answer, empty, first-run, History and stopped regenerated; the LM Studio build is slower than Ollama but stayed up **Packaging and licences:** one `VERSION` file (0.2) now feeds the server health/logs and `installer.iss`; OSTEP terms were checked against the official preface (free PDF, copyrighted, link rather than copy) so the four chapters are marked `bundle: false`, excluded with their chunks and vectors from the PyInstaller payload by `src/packaging.py`, and fetched only by the tested `scripts/fetch_ostep.py`; suggestion cards skip documents absent from the index; `LICENSE` (MIT) and `THIRD_PARTY.md` were added. README paths were made generic, `.env.example` was added, and a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite and refreshed `requirements.lock.txt`. `scripts/make_source_zip.py` wrote a clean `dist/pixeloPDF-source.zip` (tracked files only, no build/cache/local PDFs). The current code changes still need an installer rebuild; the author reports the existing installer installs successfully on the college system and installs most Python packages. A clean Windows VM check is still open (item 5.2), and LM Studio with both models remains a target-machine prerequisite. **Upload progress and cancel:** uploads run as a background job (`POST /api/upload` answers 202, `GET /api/upload/status` reports stage/done/total/percent, `POST /api/upload/cancel` stops between embedding batches); the Documents page shows a progress bar, percent and chunks embedded with a Cancel button, and a cancel removes the saved copy, partial chunk file and any late registry entry; one upload at a time. `web/scripts/upload-check.mjs` drove progress and Cancel in Edge on a synthetic 120-page PDF (360 chunks, 36% at 128/360), then added and removed a small PDF. **Hand-scored answers:** the fixed 24-answer set (every answerable question, five refusal questions excluded) ran on LM Studio `qwen3.5-4b` through `scripts/run_hand_score.py` (550.7 s, mean 22.9 s per answer) and was scored by hand against `docs/eval/ground-truth.md`: 20 correct, 4 partly, 0 wrong; all 24 cited an expected page. Partly: q05 (loading only, no stack/heap/I/O), q09 (Ready→Blocked instead of Running→Blocked), q16 (led with the relay-circuit sense, OS sense second), q19 (states right, cross-coupled NOR feedback omitted). Not blind, one model, one run. 251 tests. |
+
+**16 Dec revision: target date and remaining work.** The author's own estimate is 70–80%
+complete. The **planned final date is 31 Dec 2026** - self-set, not a deadline the mentor
+imposed, and the aim is to finish at or before it. **15 Jan 2027 is the only hard limit**
+(final submission for all). Remaining before 31 Dec: finish the page-image index build and the full 24-question Phase 2
+score (the four OSTEP chapters, 59 pages, are indexed and the partial 11-question score is
+recorded in `docs/eval/visual-eval.md`; the other four documents and 13 skipped questions
+remain), the installer rebuild and clean-VM check (item 5.2; the author reports the installer
+works on the college system and installs the Python packages, with LM Studio and both models
+still a target-machine prerequisite), hardware fallback, storage view, composer, diagram limits
+written down, and the doc corrections; feature freeze 31 Dec.
+January (1–15 Jan) is report writing and submission only: draft chapters, assemble screenshots
+and appendix, evaluation tables, formatting pass to the MSBTE spec, citation cross-check,
+front matter, print and bind, submit by 15 Jan. Demo and presentation preparation (slides,
+demo script, fallback video, viva Q&A) follows in Feb–Mar.
 
 Week 1 closed on 12 Dec with a 15-question baseline and the diagram miss diagnosed. Week 2
 opened with the buffer day that fixed it and re-tested the four Week-1 defects, then the sheet
 expansion and the ground-truth pass. The renderer is the first piece of the page-image stage,
-brought forward from January because the vector-figure finding showed the text stage cannot
+brought forward into December because the vector-figure finding showed the text stage cannot
 see those figures at all. Week 3 opened the window on 26 Dec, before the retrieval rerun, so
 the before-and-after numbers can be watched in the window as well as the terminal.
 
@@ -506,18 +538,26 @@ the before-and-after numbers can be watched in the window as well as the termina
   5 absent-topic). The full set is now in the prompt (24/24 inside top 5). In the frozen Ollama
   pass another page was ranked first in 13 of 24 cases (Hit@1 46%, MRR 0.69); after the LM Studio
   re-embed the retrieval-only re-run put an expected page first in 12 of 24 (Hit@1 50%, MRR 0.69),
-  and the 2 Jan 24-answer run's retrieved lists matched that count. Those questions were written by
+  and the 31 Dec 24-answer run's retrieved lists matched that count. Those questions were written by
   the author after reading the corpus, so this is a baseline, not a blind benchmark; an
   independent tagger is still the missing measurement. Five refusals is better than two but
   still small, and q08's OSI answer is reconstructed from p33 prose because the complete stack
-  exists only in the p32 figure. The hand-score baseline on the LM Studio 4B build (2 Jan,
-  `docs/eval/hand-score-02-jan.md`) found 20/24 answers fully correct, 4 partly and 0 wrong; all 24
+  exists only in the p32 figure. The hand-score baseline on the LM Studio 4B build (31 Dec,
+  `docs/eval/hand-score-31-dec.md`) found 20/24 answers fully correct, 4 partly and 0 wrong; all 24
   cited an expected page. q05 and q19 left out a major step or mechanism, q09 named a transition
   that does not exist, and q16 still led with the relay-circuit sense (finding 14), so citation
   accuracy alone does not certify an answer. The scoring is single-model, single-run and not blind,
-  and the five refusal questions are excluded from it. ColSmol was cut: diagrams
-  are readable through the rendered page pane, but they cannot be retrieved by their picture,
-  so a question that describes only a figure must still name its topic in words.
+  and the five refusal questions are excluded from it. The page-image retriever (ColSmol-256M,
+  MaxSim over rendered pages) is the final feature; its index is built offline at ~9.1 s per
+  120-DPI page on CPU, and it ranks pages by picture but does not OCR them, so a scanned page
+  still yields no quotable text and a question that describes only a figure is retrieved only
+  when its image index is built and the wording resembles the figure's content. The four OSTEP
+  chapters (59 pages) are indexed and the partial Phase 2 score covers the 11 questions whose
+  documents are built (13 skipped): Hit@1 5/11, Hit@5 9/11, MRR 0.58, q09 figure rank 1
+  (`docs/eval/visual-eval.md`); the other four documents and the full 24-question score are
+  still open. Raw MaxSim scores are not comparable to cosine or across models (the same page
+  scored 17.41 under ColSmol-500M and 17.40 under 256M), so it stays a separate ranker rather
+  than a fused weight.
 - Ranking is sensitive to wording, and "diagram" used to be the strongest single offender.
   The hybrid ranker (BM25 + cosine, repeated-term gate) fixes the original question: p6 moves
   from rank 30 to 3 and `liec-digital` p349 disappears, so the blocked-state definition is in
@@ -538,10 +578,10 @@ the before-and-after numbers can be watched in the window as well as the termina
   latency were not measured. A failure is reported at the end of the job; an uploaded PDF can
   be removed from the Documents page and the demo library is refused. Scanned PDFs are still
   refused rather than OCR'd.
-- Answer quality now has one hand-scored baseline, not a general measure. On 2 Jan the fixed
+- Answer quality now has one hand-scored baseline, not a general measure. On 31 Dec the fixed
   24-answer set (the five refusal questions excluded) was run on LM Studio `qwen3.5-4b` and read
   against `docs/eval/ground-truth.md`: 20 correct, 4 partly, 0 wrong, all 24 citing an expected
-  page (`docs/eval/hand-score-02-jan.md`). The partly answers are explained there; there were no
+  page (`docs/eval/hand-score-31-dec.md`). The partly answers are explained there; there were no
   wrong or refused answers to answerable questions in that run, the scoring is not blind or
   independent, and it is one model and one run. There is still no hallucination rate, no
   long-answer check, no second model's scores, and a 4B model can misread a source or write a
@@ -561,8 +601,12 @@ the before-and-after numbers can be watched in the window as well as the termina
 - Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
   split table pages at register headings instead of by size.
 - Vector diagrams (pinouts, block diagrams) contribute no text. The rendered cited-page pane
-  lets a reader see them, but they cannot be found from a description of the picture alone; a
-  question must name the topic in words. ColSmol was cut, so this is a limit, not pending work.
+  lets a reader see them; the page-image retriever (`src/visual.py`, ColSmol-256M MaxSim) can
+  rank them by picture once its index is built, which costs about 4.3 hours for the 1,712
+  pages on CPU and ~380 MB on disk; only the 59 OSTEP pages are built so far, with the partial
+  Phase 2 score noted above. It is a separate ranker (its score is not a cosine), it
+  does not OCR, and a question that describes only a figure may still need topic words in the
+  query; the rendered pane stays how a reader sees the diagram.
 - Scope is text-layer PDFs. A scanned PDF is detected (`has_text_layer`, `empty_pages`) and
   reported, but yields no text chunks; OCR is deliberately out of scope. The corpus build
   names the empty pages and skips a document with zero chunks. Rendering can show a scanned
@@ -648,7 +692,7 @@ would silently never persist. `%LOCALAPPDATA%` is writable and per user. The ind
 opposite case: it has to travel to the demo laptop, so it stays with the project.
 
 **How do you know the loader and chunker still work after a change?**
-227 automated checks run in about half a minute: `python -m unittest discover -s tests`. They
+251 automated checks run in about half a minute: `python -m unittest discover -s tests`. They
 build their own PDFs, so they do not depend on the corpus, and they pin the rules the
 report claims — page numbering, no cross-page chunks, table pages kept whole, ranking by
 cosine, BM25 and the repeated-term gate, citations mapped back to pages, page expansion
@@ -671,5 +715,5 @@ OpenAI-compatible HTTP API, so torch is not imported by the app; the page-retrie
 that would need it are outside the runtime). Code written with an AI coding
 agent acting as pair programmer; every file was run locally against the real PDFs, and the
 numbers in this document come from those runs, not from estimates. The loader, chunker,
-paths, settings, vector cache, search, page expansion and answer prompt are covered by 227
-automated tests (standard-library `unittest`).
+paths, settings, vector cache, search, page expansion, page-image retrieval and answer
+prompt are covered by 251 automated tests (standard-library `unittest`).

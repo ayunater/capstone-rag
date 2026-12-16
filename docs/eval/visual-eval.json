@@ -1,0 +1,752 @@
+{
+  "built": [
+    "ostep-cpu-api",
+    "ostep-cpu-intro",
+    "ostep-threads-intro",
+    "ostep-vm-paging"
+  ],
+  "k": 10,
+  "questions": 11,
+  "skipped": 13,
+  "hit_at_1": 5,
+  "hit_at_5": 9,
+  "mrr": 0.579,
+  "mean_seconds": 0.19,
+  "results": [
+    {
+      "id": "q01",
+      "tag": "definition",
+      "question": "What is a process?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          1
+        ],
+        [
+          "ostep-cpu-intro",
+          10
+        ]
+      ],
+      "rank": 4,
+      "seconds": 0.16,
+      "top": [
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 13,
+          "score": 15.195
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "score": 15.008
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 2,
+          "score": 14.961
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 14.902
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "score": 14.869
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 6,
+          "score": 14.816
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 11,
+          "score": 14.801
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "score": 14.679
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 15,
+          "score": 14.593
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 5,
+          "score": 14.484
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "tag": "definition",
+      "question": "What is a thread?",
+      "expect": [
+        [
+          "ostep-threads-intro",
+          1
+        ]
+      ],
+      "rank": 8,
+      "seconds": 0.17,
+      "top": [
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 10,
+          "score": 14.92
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 3,
+          "score": 14.891
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 6,
+          "score": 14.858
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 5,
+          "score": 14.76
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 9,
+          "score": 14.504
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 4,
+          "score": 14.454
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 2,
+          "score": 14.006
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 1,
+          "score": 13.695
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 12,
+          "score": 13.638
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 16,
+          "score": 13.321
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "tag": "definition",
+      "question": "What is a page table?",
+      "expect": [
+        [
+          "ostep-vm-paging",
+          3
+        ],
+        [
+          "ostep-vm-paging",
+          6
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.19,
+      "top": [
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 6,
+          "score": 15.598
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 5,
+          "score": 15.502
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 7,
+          "score": 15.204
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 14.703
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 10,
+          "score": 14.444
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 4,
+          "score": 14.389
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 14.212
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 8,
+          "score": 13.822
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 14,
+          "score": 13.822
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 12,
+          "score": 13.307
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "tag": "procedure",
+      "question": "What does the operating system do to get a program running?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          4
+        ],
+        [
+          "ostep-cpu-intro",
+          5
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.18,
+      "top": [
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "score": 19.041
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 2,
+          "score": 18.63
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 6,
+          "score": 18.071
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 17.897
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 2,
+          "score": 17.879
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 3,
+          "score": 17.71
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 14,
+          "score": 17.674
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 1,
+          "score": 17.621
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 5,
+          "score": 17.538
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 12,
+          "score": 17.49
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "tag": "mechanism",
+      "question": "Why does the operating system save registers when switching processes?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          8
+        ]
+      ],
+      "rank": 3,
+      "seconds": 0.22,
+      "top": [
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 12,
+          "score": 15.909
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 2,
+          "score": 15.674
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "score": 15.634
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 1,
+          "score": 15.387
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 15.086
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 16,
+          "score": 14.886
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 3,
+          "score": 14.717
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 6,
+          "score": 14.508
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 7,
+          "score": 14.428
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 5,
+          "score": 14.265
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "tag": "figure",
+      "question": "What transitions are possible between process states?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          6
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.21,
+      "top": [
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 6,
+          "score": 16.016
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 12,
+          "score": 14.525
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 5,
+          "score": 14.42
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 3,
+          "score": 13.928
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "score": 13.867
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "score": 13.696
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 15,
+          "score": 13.605
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 13.57
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 8,
+          "score": 13.554
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "score": 13.548
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "tag": "compare",
+      "question": "What is the difference between fork and exec?",
+      "expect": [
+        [
+          "ostep-cpu-api",
+          11
+        ]
+      ],
+      "rank": 3,
+      "seconds": 0.19,
+      "top": [
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 5,
+          "score": 15.789
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 8,
+          "score": 15.6
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "score": 15.115
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 14,
+          "score": 14.966
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 6,
+          "score": 14.741
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 3,
+          "score": 14.633
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 13,
+          "score": 14.44
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 1,
+          "score": 14.39
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 2,
+          "score": 14.389
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 4,
+          "score": 14.211
+        }
+      ]
+    },
+    {
+      "id": "q13",
+      "tag": "mechanism",
+      "question": "How does paging translate a virtual address into a physical address?",
+      "expect": [
+        [
+          "ostep-vm-paging",
+          4
+        ],
+        [
+          "ostep-vm-paging",
+          5
+        ]
+      ],
+      "rank": 8,
+      "seconds": 0.2,
+      "top": [
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 8,
+          "score": 19.523
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 18.986
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 2,
+          "score": 18.693
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 9,
+          "score": 18.536
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 1,
+          "score": 17.807
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 17.257
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 6,
+          "score": 17.091
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 5,
+          "score": 16.92
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 4,
+          "score": 16.913
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 12,
+          "score": 16.907
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "tag": "definition",
+      "question": "What is a race condition?",
+      "expect": [
+        [
+          "ostep-threads-intro",
+          10
+        ],
+        [
+          "ostep-threads-intro",
+          13
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.17,
+      "top": [
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 13,
+          "score": 16.009
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 10,
+          "score": 15.314
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 14,
+          "score": 13.967
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 15,
+          "score": 12.954
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 16,
+          "score": 11.183
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 8,
+          "score": 10.944
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 5,
+          "score": 10.677
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "score": 10.531
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 2,
+          "score": 10.5
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "score": 10.399
+        }
+      ]
+    },
+    {
+      "id": "q17",
+      "tag": "definition",
+      "question": "What is a linear page table?",
+      "expect": [
+        [
+          "ostep-vm-paging",
+          6
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.17,
+      "top": [
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 6,
+          "score": 15.916
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 14,
+          "score": 15.797
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 10,
+          "score": 14.29
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 13.967
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 5,
+          "score": 13.954
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 7,
+          "score": 13.696
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 4,
+          "score": 13.373
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 13.178
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 8,
+          "score": 12.778
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 12,
+          "score": 12.428
+        }
+      ]
+    },
+    {
+      "id": "q18",
+      "tag": "procedure",
+      "question": "What does the wait() system call do?",
+      "expect": [
+        [
+          "ostep-cpu-api",
+          4
+        ]
+      ],
+      "rank": 5,
+      "seconds": 0.19,
+      "top": [
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "score": 15.758
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 5,
+          "score": 15.382
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 14,
+          "score": 15.369
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 16,
+          "score": 15.245
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 4,
+          "score": 15.192
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 8,
+          "score": 15.059
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 15,
+          "score": 14.99
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 5,
+          "score": 14.118
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 3,
+          "score": 14.083
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 1,
+          "score": 14.074
+        }
+      ]
+    }
+  ]
+}

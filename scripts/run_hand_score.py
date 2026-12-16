@@ -7,11 +7,11 @@ so this script runs every answerable question in ``data/questions.jsonl``
 with the pages it cited and the evidence notes from the sheet.
 
 It never labels an answer. The correct / partly / wrong scores are written by
-hand in ``docs/eval/hand-score-02-jan.md`` after reading these outputs against
+hand in ``docs/eval/hand-score-31-dec.md`` after reading these outputs against
 ``docs/eval/ground-truth.md``.
 
     python scripts/run_hand_score.py \
-        --out docs/eval/hand-score-02-jan.json \
+        --out docs/eval/hand-score-31-dec.json \
         --sheet "$TEMP/hand-score-review.md"
 """
 

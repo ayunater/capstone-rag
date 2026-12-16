@@ -76,6 +76,9 @@ These are printed pages, so a citation is the number you would type into a PDF v
    a register-cluster sample (195-215), and the electrical specs (583-600). This keeps the
    table-heavy pages without 500 pages of peripheral registers nobody asks about, and it
    keeps the CC BY-ND file unmodified.
-3. Datasheet "figure" questions rely on the rendered cited page, because the diagrams are
-   vector and have no text of their own; the ColSmol retriever that would find them from a
-   picture was cut. Keep 2 or 3 of those questions aside to show the limit.
+3. Datasheet "figure" questions have diagrams that are vector and carry no text of their own.
+   The ColSmol page-image retriever finds pages by their picture once its image index is
+   built (`src/visual.py`, `scripts/build_visual_index.py`); so far only the four OSTEP
+   chapters (59 pages) are indexed, while the datasheet and three other documents remain to
+   be built. The rendered cited page still shows the diagram. No OCR: a figure is ranked as
+   an image, not quoted as text.

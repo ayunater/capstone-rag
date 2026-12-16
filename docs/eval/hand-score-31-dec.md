@@ -1,4 +1,4 @@
-# Hand-scored answer quality (2 Jan 2027)
+# Hand-scored answer quality (31 Dec 2026)
 
 The Phase 1 table checks whether the right page was cited; it does not say whether the prose was
 right. This page scores the prose of a fixed 24-answer set: every answerable question in
@@ -12,8 +12,8 @@ afterwards.
 | Embedding model | `text-embedding-nomic-embed-text-v1.5` |
 | Retrieval | top 5 pages, hybrid (BM25 + cosine) |
 | Answer call | the app's default `ask()` call: temperature 0.1, 8k context, pages up to 4,000 chars |
-| Run | `python scripts/run_hand_score.py --out docs/eval/hand-score-02-jan.json` |
-| Raw answers | `docs/eval/hand-score-02-jan.json` (question, evidence note, retrieved and cited pages, latency, full answer) |
+| Run | `python scripts/run_hand_score.py --out docs/eval/hand-score-31-dec.json` |
+| Raw answers | `docs/eval/hand-score-31-dec.json` (question, evidence note, retrieved and cited pages, latency, full answer) |
 | Time | 550.7 s for the 24 answers; mean 22.9 s per answer (min 13.5 s, max 39.8 s) |
 
 **Scoring.** The author read each answer against the evidence note in `docs/eval/ground-truth.md`
@@ -91,7 +91,7 @@ the prose itself is fully correct in 20 of 24.
 
 ## Full answers
 
-Everything below is printed from `docs/eval/hand-score-02-jan.json` as the script wrote it; the
+Everything below is printed from `docs/eval/hand-score-31-dec.json` as the script wrote it; the
 answer text is not edited. Each block gives the evidence note, the pages the model cited, the
 five retrieved pages and the latency, followed by the answer.
 

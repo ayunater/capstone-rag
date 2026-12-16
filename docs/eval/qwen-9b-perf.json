@@ -1,0 +1,176 @@
+{
+  "answer_model": "qwen/qwen3.5-9b",
+  "embed_model": "text-embedding-nomic-embed-text-v1.5",
+  "base_url": "http://127.0.0.1:1234/v1",
+  "k": 5,
+  "hybrid": true,
+  "request_timeout": 120,
+  "questions": [
+    {
+      "id": "q01",
+      "tag": "definition",
+      "question": "What is a process?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          1
+        ],
+        [
+          "ostep-cpu-intro",
+          10
+        ]
+      ],
+      "note": "p1 gives the definition (a running program); p10's key-terms aside restates it.",
+      "retrieval_ms": 445.3,
+      "first_piece_s": 0.627,
+      "answer_s": 10.429,
+      "refused": false,
+      "text": "A process is the major OS abstraction of a running program [1]. It can be viewed simply as a running program [3]. At any point in time, a process can be described by its state, which includes:\n* The contents of memory in its address space.\n* The contents of CPU registers (including the program counter and stack pointer, among others).\n* Information about I/O (such as open files which can be read or written) [1].\n\nWhen a program is loaded into memory to become a process, it includes its code, static data (e.g., initialized variables), heap, and stack within the process's address space [4].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "cited": true,
+          "score": 0.8419
+        },
+        {
+          "marker": 2,
+          "doc_id": "ostep-cpu-intro",
+          "page": 8,
+          "cited": false,
+          "score": 0.7607
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "cited": true,
+          "score": 0.7782
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "cited": true,
+          "score": 0.752
+        },
+        {
+          "marker": 5,
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "cited": false,
+          "score": 0.7502
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "tag": "table",
+      "question": "Which registers set the output level of a GPIO pin?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          30
+        ]
+      ],
+      "note": "p30: GPIO_OUT and GPIO_HI_OUT set the output level high or low.",
+      "retrieval_ms": 57.2,
+      "first_piece_s": 13.515,
+      "answer_s": 39.961,
+      "refused": false,
+      "text": "The registers that set the output level of a GPIO pin are:\n\n* **GPIO_OUT** and **GPIO_HI_OUT**: These registers are used to set the output level of the GPIO (1/0 for high/low) [1].\n * Specifically, bits 29:0 of the **GPIO_OUT** register set the output level for GPIO0...29 [2].\n * Bits 5:0 of the **GPIO_HI_OUT** register set the output level for QSPI IO0...5 (SCLK, SSn, SD0, SD1, SD2, SD3) [3].\n\nAdditionally, there are atomic alias registers that modify these output levels:\n* **GPIO_HI_OUT_SET**: Performs an atomic bit-set on GPIO_HI_OUT [3].\n* **GPIO_HI_OUT_CLR**: Performs an atomic bit-clear on GPIO_HI_OUT [3].\n* **GPIO_HI_OUT_XOR**: Performs an atomic bitwise XOR on GPIO_HI_OUT [5].\n\nNote that reading back the **GPIO_OUT** or **GPIO_HI_OUT** registers gives the last value written, not the input value from the pins [2][3].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "rp2040-datasheet",
+          "page": 30,
+          "cited": true,
+          "score": 0.8574
+        },
+        {
+          "marker": 2,
+          "doc_id": "rp2040-datasheet",
+          "page": 48,
+          "cited": true,
+          "score": 0.8309
+        },
+        {
+          "marker": 3,
+          "doc_id": "rp2040-datasheet",
+          "page": 51,
+          "cited": true,
+          "score": 0.8057
+        },
+        {
+          "marker": 4,
+          "doc_id": "rp2040-datasheet",
+          "page": 31,
+          "cited": false,
+          "score": 0.7862
+        },
+        {
+          "marker": 5,
+          "doc_id": "rp2040-datasheet",
+          "page": 52,
+          "cited": true,
+          "score": 0.8044
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "tag": "figure",
+      "question": "What transitions are possible between process states?",
+      "expect": [
+        [
+          "ostep-cpu-intro",
+          6
+        ]
+      ],
+      "note": "p6 holds Figure 4.2 and the blocked-state definition, with the transition prose.",
+      "retrieval_ms": 177.0,
+      "first_piece_s": 14.313,
+      "answer_s": 50.837,
+      "refused": false,
+      "text": "Based on the provided sources, the following transitions are possible between process states:\n\n* **Ready to Running:** A process moves from the ready state to the running state when it is scheduled by the operating system [3].\n* **Running to Ready:** A process moves from the running state to the ready state when it is descheduled by the operating system [3].\n* **Running/Ready to Blocked:** A process moves to the blocked state after performing an operation (such as initiating an I/O request) that makes it not ready to run until another event occurs [3][4].\n* **Blocked to Ready:** Once a blocking event completes (e.g., I/O completion), the process moves from the blocked state back to the ready state [3].\n\nAdditionally, regarding TCP connections specifically, the documents describe transitions between TCP states such as:\n* **CLOSED to SYN_SENT:** Triggered when the local application invokes an active open operation [2].\n* **LISTEN to SYN_RCVD:** Triggered when a SYN segment arrives from the peer [2].\n* **ESTABLISHED to FIN_WAIT_1, CLOSE_WAIT, or CLOSING:** Occurs when a side closes the connection (either first, second, or simultaneously) [1].\n* **FIN_WAIT_1 to TIME_WAIT:** Occurs after waiting for two times the maximum IP datagram lifetime (120 seconds) [1].",
+      "sources": [
+        {
+          "marker": 1,
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "cited": true,
+          "score": 0.7634
+        },
+        {
+          "marker": 2,
+          "doc_id": "cn-systems-approach",
+          "page": 243,
+          "cited": true,
+          "score": 0.7689
+        },
+        {
+          "marker": 3,
+          "doc_id": "ostep-cpu-intro",
+          "page": 6,
+          "cited": true,
+          "score": 0.7323
+        },
+        {
+          "marker": 4,
+          "doc_id": "ostep-cpu-intro",
+          "page": 10,
+          "cited": true,
+          "score": 0.7117
+        },
+        {
+          "marker": 5,
+          "doc_id": "cn-systems-approach",
+          "page": 244,
+          "cited": false,
+          "score": 0.7247
+        }
+      ]
+    }
+  ]
+}
