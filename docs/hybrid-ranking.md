@@ -199,13 +199,13 @@ or figure fragment. If the misses cluster in figure-adjacent pages, the next lev
    out of the page embedding while keeping it in the prompt. Vectors change: a rebuild.
 3. **Reading order.** Two-column documents produce interleaved text. This is a loader change
    and a full rebuild; it needs evidence from the tagged set, not intuition.
-4. **Page-image retrieval** (built as the final feature, `src/visual.py`; the four OSTEP
-   chapters, 59 pages, are indexed and the partial 11-question score is in
-   `docs/eval/visual-eval.md`; the other four documents and full-corpus build remain). p6's figure is
-   already in the text index as fragments, so image retrieval is not needed for this case; it
-   is justified by diagrams that extract to nothing, which the figure-flag diagnostic should
-   name. It ranks pages by MaxSim over ColSmol-256M patch vectors and stays a separate ranker:
-   its score is not a cosine and is not comparable across models.
+4. **Page-image retrieval** (built as the final feature, `src/visual.py`; a 256M run indexed the
+   four OSTEP chapters, 59 pages, and its partial 11-question score is in
+   `docs/eval/visual-eval.md`; the default is now ColSmol-500M and the full-corpus build is
+   pending). p6's figure is already in the text index as fragments, so image retrieval is not
+   needed for this case; it is justified by diagrams that extract to nothing, which the
+   figure-flag diagnostic should name. It ranks pages by MaxSim over ColSmol patch vectors
+   and stays a separate ranker: its score is not a cosine and is not comparable across models.
 
 Record every one of these as a tagged `figure` or `table` question, with the expected page,
 so the claim is measurable rather than a story about layout.

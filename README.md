@@ -314,7 +314,7 @@ python -m unittest discover -s tests -v
 | Packaging and licences | OSTEP terms read from the official preface (free PDF, copyrighted, link rather than copy), so the four chapters are marked `bundle: false` and excluded from the PyInstaller payload by `src/packaging.py` unit tests; `scripts/fetch_ostep.py` downloaded all four chapters from the official URLs; `LICENSE` (MIT) and `THIRD_PARTY.md` added; `installer.iss` and `src/server.py` read one `VERSION` file (`0.2`); a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite, and its `pip freeze` refreshed `requirements.lock.txt`; `scripts/make_source_zip.py` produced a clean source zip with no build, cache or local PDF files; README has no personal path and `.env.example` exists | the installer was not rebuilt after the rename or after the OSTEP/bundle changes, so the packaged payload is checked by unit tests only; the author reports the existing installer installs successfully on the college system and installs most Python packages, but no clean Windows VM check has been done (item 5.2); the source zip was checked for forbidden entries but not unzipped and installed on another machine |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact; a 120-page synthetic PDF showed polled upload progress and a Cancel that left no row or saved copy, then a small PDF was added and removed through the window | a real 500-page PDF's indexing time; password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
-| Page-image retrieval | ColSmol-256M fp32 CPU, MaxSim over rendered pages; the four OSTEP chapters (59 pages) are indexed; partial Phase 2 score on the 11 questions whose expected document is built: Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, figure q09 rank 1; 13 skipped; warm query 0.19 s; unit tests use a fake embedder (`tests/test_visual.py`) | the full 1,712-page index and 24-question Phase 2 score; a blind tagger; OCR is out of scope |
+| Page-image retrieval | ColSmol-500M fp32 CPU (default; 256M also downloaded), MaxSim over rendered pages; 500M full build restarted 16 Dec (~12 s/page); a 256M run indexed the four OSTEP chapters (59 pages) and scored 11/24 questions, 13 skipped: Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, figure q09 rank 1 (`docs/eval/visual-eval.md`); query encode 0.14 s; unit tests use a fake embedder (`tests/test_visual.py`) | the full 500M index and 24-question Phase 2 score; a blind tagger; OCR is out of scope |
 | CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
@@ -807,9 +807,10 @@ and leaves nothing behind. The fixed 24-answer set was hand-scored on the LM Stu
 **Target and remaining work (16 Dec revision).** The author estimated the project is 70–80%
 complete and set **31 Dec 2026 as the planned final date** - a self-set target, not a deadline
 the mentor imposed, expected to be met at or before it. **15 Jan 2027 is the only hard limit**
-(final submission for all). Remaining before 31 Dec: finish the page-image index build and the full 24-question Phase 2
-score (the retriever code is built; the four OSTEP chapters, 59 pages, are indexed and the
-partial 11-question score is recorded in `docs/eval/visual-eval.md`; the other four documents
+(final submission for all). Remaining before 31 Dec: finish the page-image index build with ColSmol-500M and the full
+24-question Phase 2 score (the retriever code is built; a 256M run indexed the four OSTEP
+chapters, 59 pages, and recorded the partial 11-question score in `docs/eval/visual-eval.md`;
+the 256M index was cleared and the 500M full build is running, ~6 h; the other four documents
 and 13 skipped questions remain), the installer rebuild and clean-VM check (the author reports
 the installer works on the college system and installs the Python packages; LM Studio with
 both models stays a target-machine prerequisite), hardware fallback, storage view, composer,
@@ -819,18 +820,18 @@ hand-score benchmark. January (1–15 Jan) is report writing and submission only
 presentation preparation follows in Feb–Mar.
 
 **Page-image retrieval (ColSmol), the final feature.** A cited page still renders to the pane;
-the second stage encodes rendered pages with ColSmol-256M (CPU torch, fp32) into ~871 patch
-vectors of 128 dims and ranks pages by MaxSim (`src/visual.py`). `scripts/setup-vision.bat`
-installs CPU torch, `sentence-transformers[image]` and `peft` (the checkpoints are LoRA
-adapters) and prefetches the weights; `scripts/smoke_vision.py` checks one real page encodes.
-The index is offline and resumable, one file per page (`scripts/build_visual_index.py`);
-measured on the development laptop: 9.1 s per 120-DPI page, 0.14 s per query, ~223 KB per page,
-so the 1,712-page corpus is roughly a 4.3-hour job and ~380 MB. `scripts/eval_visual.py` scores
-it on the tagged sheet. On 16 Dec the four OSTEP chapters (59 pages) were indexed and the eval
-scored the 11 answerable questions whose expected document is built (13 skipped because their
-documents are not built): Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, with the state
-transition figure q09 at rank 1 (`docs/eval/visual-eval.md`, `docs/eval/visual-eval.json`).
-The full 1,712-page build has not been run; it is resumable and estimated at ~4.3 h and
-~380 MB, so this is a partial-corpus score, not the final 24-question Phase 2 result. A
-question that describes only a figure still benefits from naming its topic, and no page is
-OCR'd; the rendered pane remains how a reader sees the diagram.
+the second stage encodes rendered pages with ColSmol-500M by default (CPU torch, fp32; 256M
+is also in the setup script) into ~1,135 patch vectors of 128 dims and ranks pages by MaxSim
+(`src/visual.py`). `scripts/setup-vision.bat` installs CPU torch,
+`sentence-transformers[image]` and `peft` (the checkpoints are LoRA adapters) and prefetches
+the weights; `scripts/smoke_vision.py` checks one real page encodes. The index is offline and
+resumable, one file per page (`scripts/build_visual_index.py`); measured on the development
+laptop with 500M: 10 s model load, 11.6–13.3 s per 120-DPI page, 0.14 s per query, ~284 KB per
+page, so the 1,712-page corpus is about a 6-hour job and ~500 MB. `scripts/eval_visual.py`
+scores it on the tagged sheet. A 256M run on 16 Dec indexed the four OSTEP chapters (59 pages)
+and scored the 11 answerable questions whose expected document is built (13 skipped): Hit@1
+5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, with the state transition figure q09 at rank 1
+(`docs/eval/visual-eval.md`, `docs/eval/visual-eval.json`). The default was switched to 500M
+on 16 Dec, the 256M index was cleared, and the full 500M build is running; no 500M score exists
+yet. A question that describes only a figure still benefits from naming its topic, and no
+page is OCR'd; the rendered pane remains how a reader sees the diagram.

@@ -340,12 +340,12 @@ class VisualPagesTest(unittest.TestCase):
 
 class ColSmolEmbedderTest(unittest.TestCase):
     def test_constructing_does_not_load_torch(self) -> None:
-        embedder = ColSmolEmbedder("vidore/colSmol-256M")
-        self.assertEqual(embedder.model_name, "vidore/colSmol-256M")
+        embedder = ColSmolEmbedder("vidore/colSmol-500M")
+        self.assertEqual(embedder.model_name, "vidore/colSmol-500M")
         self.assertIsNone(embedder._model)
 
     def test_missing_dependency_becomes_a_setup_hint(self) -> None:
-        embedder = ColSmolEmbedder("vidore/colSmol-256M")
+        embedder = ColSmolEmbedder("vidore/colSmol-500M")
         with mock.patch.dict(
             sys.modules, {"torch": None, "sentence_transformers": None}
         ):

@@ -78,7 +78,7 @@ These are printed pages, so a citation is the number you would type into a PDF v
    keeps the CC BY-ND file unmodified.
 3. Datasheet "figure" questions have diagrams that are vector and carry no text of their own.
    The ColSmol page-image retriever finds pages by their picture once its image index is
-   built (`src/visual.py`, `scripts/build_visual_index.py`); so far only the four OSTEP
-   chapters (59 pages) are indexed, while the datasheet and three other documents remain to
-   be built. The rendered cited page still shows the diagram. No OCR: a figure is ranked as
-   an image, not quoted as text.
+   built (`src/visual.py`, `scripts/build_visual_index.py`); a 256M run indexed the four OSTEP
+   chapters (59 pages), and the default was switched to 500M with the full build running.
+   The rendered cited page still shows the diagram. No OCR: a figure is ranked as an image,
+   not quoted as text.

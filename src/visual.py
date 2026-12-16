@@ -29,10 +29,11 @@ like this question", and the text index still answers everything else.
 
 Cost, measured on the development laptop (8 logical CPUs, no GPU, CPU torch)
 ----------------------------------------------------------------------------
-* model load 4.1 s, query encode 0.14 s
-* one 120-DPI datasheet page: 9.1 s; 7.7 s at 72 DPI, because the image
-  processor resizes to a fixed patch grid, so the render is not the cost
-* 871 x 128 float16 per page = 223 KB, so all 1,712 corpus pages are ~380 MB
+* ColSmol-500M: model load 10 s, query encode 0.14 s, one 120-DPI page
+  11.6-13.3 s (two encodes) - the image processor resizes to a fixed patch
+  grid, so DPI barely matters
+* 1,135 x 128 float16 per page = 284 KB, so the 1,712 corpus pages are
+  ~500 MB and roughly a 6-hour job
 
 Indexing is therefore an offline, resumable job
 (``scripts/build_visual_index.py``): a page is written to its own file, so a
@@ -59,11 +60,11 @@ from src import paths
 from src.loader import doc_id_for, file_sha256
 from src.pageimage import PageImageError, render_page
 
-DEFAULT_MODEL = "vidore/colSmol-256M"
+DEFAULT_MODEL = "vidore/colSmol-500M"
 DEFAULT_DPI = 120
 FORMAT = 1
 META_FILE = "meta.json"
-# One page is ~871 x 128 float16; scoring a whole 557-page document at once
+# One page is ~1,135 x 128 float16 for 500M; scoring a whole 557-page document at once
 # would hold ~250 MB of float32 for the matmul. Blocks keep the peak flat
 # without changing the result.
 BLOCK_PAGES = 128
@@ -116,9 +117,9 @@ class ColSmolEmbedder:
 
     torch and sentence-transformers are imported here rather than at module
     import so the text pipeline, the tests and an install that never builds the
-    image index do not need the ~2.7 GB of extra packages. FP32 is pinned
-    because it measured faster than the bf16 the loader picks on CPU (35.6 s
-    vs 40.8 s for one 150-DPI page, ColSmol-500M).
+    image index do not need the ~2.7 GB of extra packages. FP32 is pinned;
+    measured on this CPU: 11.6-13.3 s for one 120-DPI page with
+    ColSmol-500M (the default).
     """
 
     def __init__(self, model_name: str = DEFAULT_MODEL, *, dtype: str = "float32") -> None:

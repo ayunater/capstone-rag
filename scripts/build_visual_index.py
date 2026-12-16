@@ -1,10 +1,10 @@
 """Encode corpus pages as ColSmol image vectors, one file per page.
 
 This is the offline half of the page-image retriever. It is deliberately not
-part of startup: one page costs ~9 s on CPU (measured, 120 DPI, ColSmol-256M),
-so the 1,712-page corpus is a four-to-five hour job, and an app that blocked on
-it would look broken. Run it once, leave it, and ``src.visual`` reads the
-result.
+part of startup: one page costs ~12 s on CPU (measured 16 Dec, 120 DPI,
+ColSmol-500M: 11.6-13.3 s), so the 1,712-page corpus is a roughly six-hour
+job, and an app that blocked on it would look broken. Run it once, leave it,
+and ``src.visual`` reads the result.
 
 Each page is written to ``index/visual/<doc_id>/pNNNN.npy`` after encoding, so
 Ctrl-C is safe: the next run skips what exists and continues. ``--limit``
@@ -43,7 +43,7 @@ from src.visual import (  # noqa: E402
 
 
 def human(seconds: float) -> str:
-    """A duration a person can read: 41 s, 7.0 min, 4.3 h."""
+    """A duration a person can read: 41 s, 7.0 min, 5.9 h."""
     if seconds < 90:
         return f"{seconds:.0f} s"
     if seconds < 5400:
@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
     print(
-        f"about {human(total_pages * 9.1)} of encoding at the measured 9.1 s/page",
+        f"about {human(total_pages * 12.4)} of encoding at the measured 12.4 s/page (ColSmol-500M)",
         flush=True,
     )
 

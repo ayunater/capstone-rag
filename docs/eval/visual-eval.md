@@ -1,9 +1,13 @@
 # Phase 2 scores: page-image retrieval (ColSmol), partial build
 
-Retriever: ColSmol-256M base encoder on CPU torch (fp32), one rendered page at 120 DPI encoded
-to ~871 patch vectors of 128 dims and ranked by MaxSim. Scoring is retrieval only, with the
-same expected-page rule as `src/evaluate.py`. Raw results: `docs/eval/visual-eval.json`
-(`python scripts/eval_visual.py --out docs/eval/visual-eval.json`).
+Retriever (for this recorded run): ColSmol-256M base encoder on CPU torch (fp32), one rendered
+page at 120 DPI encoded to ~871 patch vectors of 128 dims and ranked by MaxSim. Scoring is
+retrieval only, with the same expected-page rule as `src/evaluate.py`. Raw results:
+`docs/eval/visual-eval.json` (`python scripts/eval_visual.py --out docs/eval/visual-eval.json`).
+
+**Status update (16 Dec):** the default model was switched to ColSmol-500M (`src/visual.py`),
+the 256M index was cleared, and the full 500M index build restarted. The numbers below are the
+recorded 256M partial-corpus run; no 500M score has been measured yet.
 
 **This is a partial-corpus result, not the final 24-question Phase 2 score.** The index holds
 the four OSTEP chapters: 59 pages total (`ostep-cpu-api` 15, `ostep-cpu-intro` 13,
@@ -39,7 +43,8 @@ built set and skipped the other 13 instead of ranking them on a partial index.
 comparable to a rank over all 5,988 chunks / 1,712 selected pages or to the 24-question text
 retrieval baseline. The question sheet is not blind and this is one run. The metric covers
 retrieval only: no answer was generated, cited or hand-scored. MaxSim scores are raw and
-only comparable within the same model and dtype. The build is resumable per page; the
-remaining four documents are expected to take roughly 4.3 h for the full 1,712 pages on
-this CPU machine and about 380 MB on disk, and the full 24-question score is still open.
+only comparable within the same model and dtype. The build is resumable per page; the 500M full
+rebuild is expected to take roughly 6 h for the 1,712 pages on this CPU machine and about
+500 MB on disk (~12 s/page, 1,135×128 float16 = 284 KB per page), and the full 24-question
+score is still open.
 No OCR is involved: pages are ranked from their rendered pixels, never turned into text.

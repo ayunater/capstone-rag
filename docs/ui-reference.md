@@ -129,6 +129,6 @@ was last built before the pixeloPDF rename and needs one rebuild before it match
 name; running it on a clean machine is part of the endgame before the 31 Dec planned final
 date (the author reports the installer works on the college system and installs the Python
 packages; a clean-VM check is open). The ColSmol page-image retriever is the final feature
-(`src/visual.py`; four OSTEP chapters, 59 pages, indexed with a partial 11-question score in
-`docs/eval/visual-eval.md`), so the rendered pane and the image ranker are both part of the
-page-image stage.
+(`src/visual.py`; a 256M run indexed four OSTEP chapters, 59 pages, with a partial 11-question
+score in `docs/eval/visual-eval.md`; default switched to 500M and full build running), so the
+rendered pane and the image ranker are both part of the page-image stage.
