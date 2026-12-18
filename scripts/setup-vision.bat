@@ -29,8 +29,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/6] Installing Sentence Transformers with image support
-"%PY%" -m pip install "sentence-transformers[image]>=6.0"
+echo [3/6] Installing Sentence Transformers with image support and peft
+"%PY%" -m pip install "sentence-transformers[image]>=6.0" peft
 if errorlevel 1 goto fail
 
 echo.
