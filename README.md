@@ -323,7 +323,7 @@ python -m unittest discover -s tests -v
 | Packaging and licences | OSTEP terms read from the official preface (free PDF, copyrighted, link rather than copy), so the four chapters are marked `bundle: false` and excluded from the PyInstaller payload by `src/packaging.py` unit tests; `scripts/fetch_ostep.py` downloaded all four chapters from the official URLs; `LICENSE` (MIT) and `THIRD_PARTY.md` added; `installer.iss` and `src/server.py` read one `VERSION` file (`0.2`); a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite, and its `pip freeze` refreshed `requirements.lock.txt`; `scripts/make_source_zip.py` produced a clean source zip with no build, cache or local PDF files; README has no personal path and `.env.example` exists | the installer was not rebuilt after the rename or after the OSTEP/bundle changes, so the packaged payload is checked by unit tests only; the author reports the existing installer installs successfully on the college system and installs most Python packages, but no clean Windows VM check has been done (item 5.2); the source zip was checked for forbidden entries but not unzipped and installed on another machine |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact; a 120-page synthetic PDF showed polled upload progress and a Cancel that left no row or saved copy, then a small PDF was added and removed through the window | a real 500-page PDF's indexing time; password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
-| Page-image retrieval | ColSmol-500M auto-selects Intel XPU (bf16) then CUDA (implemented, not measured on NVIDIA) then CPU (fp32); measured on the Arc 140V at ~0.90 s/page XPU vs 15.9–17.4 s/page CPU OSTEP (~19.7 s/page liec), batch 2; 256M run on the OSTEP subset (59 pages) scored 11 questions: Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, figure q09 rank 1 (`docs/eval/visual-eval.md`); 500M full index building on XPU | the completed 500M full-corpus index and 24-question Phase 2 score; NVIDIA CUDA has not been measured here; a blind tagger; OCR is out of scope |
+| Page-image retrieval | ColSmol-500M auto-selects Intel XPU (bf16) then CUDA (implemented, not measured on NVIDIA) then CPU (fp32); measured on the Arc 140V at ~0.85–0.90 s/page XPU vs 15.9–17.4 s/page CPU OSTEP (~19.7 s/page liec), batch 2; full 1,712-page index built in 26.0 min on XPU; 24-question Phase 2 score: Hit@1 13/24 (54%), Hit@5 23/24 (96%), MRR 0.73, all 3 figure questions in the top 5 (`docs/eval/visual-eval.md`); earlier 256M OSTEP-subset partial run scored 11 questions: Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58 | NVIDIA CUDA has not been measured here; a blind or independent tagger; end-to-end answer scoring with images; OCR is out of scope |
 | CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
@@ -822,11 +822,7 @@ corrupt retrieval.
 **Target and remaining work (16 Dec revision).** The author estimated the project is 70–80%
 complete and set **31 Dec 2026 as the planned final date** - a self-set target, not a deadline
 the mentor imposed, expected to be met at or before it. **15 Jan 2027 is the only hard limit**
-(final submission for all). Remaining before 31 Dec: finish the page-image index build with ColSmol-500M and the full
-24-question Phase 2 score (the retriever code is built; a 256M run indexed the four OSTEP
-chapters, 59 pages, and recorded the partial 11-question score in `docs/eval/visual-eval.md`;
-the 256M index was cleared and the 500M full build is running, ~6 h; the other four documents
-and 13 skipped questions remain), the installer rebuild and clean-VM check (the author reports
+(final submission for all). Remaining before 31 Dec: the installer rebuild and clean-VM check (the author reports
 the installer works on the college system and installs the Python packages; LM Studio with
 both models stays a target-machine prerequisite), hardware fallback, storage view, composer,
 diagram limits written down, and a feature freeze on 31 Dec. The qwen3.5-9b comparison was run as a short
@@ -838,13 +834,17 @@ presentation preparation follows in Feb–Mar.
 the second stage encodes rendered pages with ColSmol-500M by default (256M is also in the setup
 script) into ~1,135 patch vectors of 128 dims and ranks pages by MaxSim (`src/visual.py`).
 `src.visual.ColSmolEmbedder` auto-selects device and dtype: Intel XPU (bf16), then NVIDIA CUDA
+**Page-image retrieval (ColSmol), the final feature.** A cited page still renders to the pane;
+the second stage encodes rendered pages with ColSmol-500M by default (256M is also in the setup
+script) into ~1,135 patch vectors of 128 dims and ranks pages by MaxSim (`src/visual.py`).
+`src.visual.ColSmolEmbedder` auto-selects device and dtype: Intel XPU (bf16), then NVIDIA CUDA
 (bf16 when supported, else fp16), then CPU (fp32); `--device` and `--dtype` override it. The XPU
 path was measured on the development laptop's Intel Arc 140V with `torch==2.16.0+xpu` and driver
-`32.0.101.9261`: model load ~5–15 s, ~0.46–0.90 s per 120-DPI page (batch 2), about 17–35× faster
-than CPU fp32's 11.6–13.3 s/page. A batch-size sweep on dense pages measured batch 2 fastest
-(~0.97 s/page); batch 4/8 were slower and batch 16 exceeded the 8 GB shared GPU memory, so the
-default stays 2. The CUDA path is implemented and auto-detected from `nvidia-smi` but was not
-measured on NVIDIA hardware here.
+`32.0.101.9261`: ~0.85–0.90 s per 120-DPI page in the full build, roughly 17–22× faster than CPU
+fp32's 15.9–17.4 s/page on OSTEP and ~19.7 s/page on liec. A batch-size sweep on dense pages
+measured batch 2 fastest; batch 4/8 were slower and batch 16 exceeded the 8 GB shared GPU memory,
+so the default stays 2. The CUDA path is implemented and auto-detected from `nvidia-smi` but was
+not measured on NVIDIA hardware here.
 
 `scripts/setup-vision.bat` detects the machine and installs the matching PyTorch build (Intel XPU
 when the Arc driver is ≥ `32.0.101.9033`, CUDA when `nvidia-smi` is present, otherwise CPU) plus
@@ -852,13 +852,14 @@ when the Arc driver is ≥ `32.0.101.9033`, CUDA when `nvidia-smi` is present, o
 weights; `scripts/smoke_vision.py` checks one real page encodes on the selected runtime. The
 index is offline and resumable, one file per page (`scripts/build_visual_index.py`), and pages
 can be encoded in batches (`--batch-size`, default 2) with a terminal prompt
-`Should I start pages X? [y/N]` before each batch (`--no-confirm` skips it). On CPU, batch 2
-measured ~13.9 s/page vs ~12.4 s/page for one page per call; ~284 KB per page, so the 1,712-page
-corpus is about 6 hours on CPU and ~500 MB. `scripts/eval_visual.py` scores it on the tagged
-sheet. A 256M run on 16 Dec indexed the four OSTEP chapters (59 pages) and scored the 11
-answerable questions whose expected document is built (13 skipped): Hit@1 5/11 (45%), Hit@5
-9/11 (82%), MRR 0.58, with the state transition figure q09 at rank 1
-(`docs/eval/visual-eval.md`, `docs/eval/visual-eval.json`). The default was switched to 500M on
-16 Dec; the full 500M index is building on XPU and no 500M score exists yet. A question that
-describes only a figure still benefits from naming its topic, and no page is OCR'd; the rendered
-pane remains how a reader sees the diagram.
+`Should I start pages X? [y/N]` before each batch (`--no-confirm` skips it). ~284 KB per page,
+so the 1,712-page corpus is about 500 MB; the full XPU build finished in 26.0 min (1,481 pages
+encoded in that run, 231 already present). `scripts/eval_visual.py` scores it on the tagged
+sheet. Full 500M result on 18 Dec over all 8 documents (1,712 pages, 24 questions, 0 skipped):
+Hit@1 13/24 (54%), Hit@5 23/24 (96%), MRR 0.73, all 3 figure questions in the top 5 (q08 rank 1,
+q09 rank 1, q22 rank 3), mean warm query time 0.73 s (`docs/eval/visual-eval.md`,
+`docs/eval/visual-eval.json`). The only expected page outside the top 5 is q02 at rank 6. The
+earlier 256M OSTEP-subset partial run (11 questions scored, 13 skipped) recorded Hit@1 5/11 (45%),
+Hit@5 9/11 (82%), MRR 0.58 and is kept as history in the same file. A question that describes only
+a figure still benefits from naming its topic, and no page is OCR'd; the rendered pane remains
+how a reader sees the diagram.

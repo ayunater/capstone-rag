@@ -1,17 +1,21 @@
 {
   "built": [
+    "cn-systems-approach",
+    "liec-dc",
+    "liec-digital",
     "ostep-cpu-api",
     "ostep-cpu-intro",
     "ostep-threads-intro",
-    "ostep-vm-paging"
+    "ostep-vm-paging",
+    "rp2040-datasheet"
   ],
   "k": 10,
-  "questions": 11,
-  "skipped": 13,
-  "hit_at_1": 5,
-  "hit_at_5": 9,
-  "mrr": 0.579,
-  "mean_seconds": 0.19,
+  "questions": 24,
+  "skipped": 0,
+  "hit_at_1": 13,
+  "hit_at_5": 23,
+  "mrr": 0.729,
+  "mean_seconds": 0.73,
   "results": [
     {
       "id": "q01",
@@ -27,58 +31,58 @@
           10
         ]
       ],
-      "rank": 4,
-      "seconds": 0.16,
+      "rank": 1,
+      "seconds": 0.81,
       "top": [
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 13,
-          "score": 15.195
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 9,
-          "score": 15.008
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 2,
-          "score": 14.961
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
           "page": 10,
-          "score": 14.902
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 8,
-          "score": 14.869
+          "score": 14.565
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 6,
-          "score": 14.816
+          "score": 14.55
         },
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 11,
-          "score": 14.801
+          "page": 13,
+          "score": 14.531
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 4,
-          "score": 14.679
+          "score": 14.365
         },
         {
-          "doc_id": "ostep-cpu-api",
-          "page": 15,
-          "score": 14.593
+          "doc_id": "liec-dc",
+          "page": 175,
+          "score": 14.279
         },
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 5,
-          "score": 14.484
+          "page": 8,
+          "score": 14.166
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "score": 13.99
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 13.918
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 2,
+          "score": 13.905
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 1,
+          "score": 13.81
         }
       ]
     },
@@ -92,58 +96,123 @@
           1
         ]
       ],
-      "rank": 8,
-      "seconds": 0.17,
+      "rank": 6,
+      "seconds": 0.74,
       "top": [
         {
           "doc_id": "ostep-threads-intro",
-          "page": 10,
-          "score": 14.92
-        },
-        {
-          "doc_id": "ostep-threads-intro",
-          "page": 3,
-          "score": 14.891
+          "page": 5,
+          "score": 14.725
         },
         {
           "doc_id": "ostep-threads-intro",
           "page": 6,
-          "score": 14.858
+          "score": 14.305
         },
         {
           "doc_id": "ostep-threads-intro",
-          "page": 5,
-          "score": 14.76
+          "page": 10,
+          "score": 14.184
         },
         {
           "doc_id": "ostep-threads-intro",
-          "page": 9,
-          "score": 14.504
+          "page": 15,
+          "score": 14.071
         },
         {
           "doc_id": "ostep-threads-intro",
-          "page": 4,
-          "score": 14.454
-        },
-        {
-          "doc_id": "ostep-threads-intro",
-          "page": 2,
-          "score": 14.006
+          "page": 3,
+          "score": 13.753
         },
         {
           "doc_id": "ostep-threads-intro",
           "page": 1,
+          "score": 13.606
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 9,
+          "score": 13.484
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 2,
+          "score": 13.237
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 4,
+          "score": 13.162
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 13,
+          "score": 12.905
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "tag": "definition",
+      "question": "What is a protocol?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          27
+        ]
+      ],
+      "rank": 3,
+      "seconds": 0.75,
+      "top": [
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 28,
+          "score": 14.577
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 458,
+          "score": 14.451
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 27,
+          "score": 14.333
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 78,
+          "score": 14.319
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 29,
+          "score": 14.252
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 265,
+          "score": 14.063
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 270,
+          "score": 13.883
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 283,
+          "score": 13.788
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 436,
           "score": 13.695
         },
         {
-          "doc_id": "ostep-threads-intro",
-          "page": 12,
-          "score": 13.638
-        },
-        {
-          "doc_id": "ostep-threads-intro",
-          "page": 16,
-          "score": 13.321
+          "doc_id": "cn-systems-approach",
+          "page": 279,
+          "score": 13.679
         }
       ]
     },
@@ -162,57 +231,57 @@
         ]
       ],
       "rank": 1,
-      "seconds": 0.19,
+      "seconds": 0.78,
       "top": [
         {
           "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 14.774
+        },
+        {
+          "doc_id": "ostep-vm-paging",
           "page": 6,
-          "score": 15.598
+          "score": 14.685
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 5,
-          "score": 15.502
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 7,
-          "score": 15.204
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 3,
-          "score": 14.703
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 10,
-          "score": 14.444
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 4,
-          "score": 14.389
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 11,
-          "score": 14.212
+          "score": 14.545
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 8,
-          "score": 13.822
+          "score": 14.346
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 14.143
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 14,
-          "score": 13.822
+          "score": 13.508
+        },
+        {
+          "doc_id": "ostep-threads-intro",
+          "page": 1,
+          "score": 13.466
         },
         {
           "doc_id": "ostep-vm-paging",
-          "page": 12,
-          "score": 13.307
+          "page": 7,
+          "score": 13.387
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 10,
+          "score": 13.378
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 9,
+          "score": 13.289
         }
       ]
     },
@@ -230,58 +299,58 @@
           5
         ]
       ],
-      "rank": 1,
-      "seconds": 0.18,
+      "rank": 2,
+      "seconds": 0.77,
       "top": [
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 4,
-          "score": 19.041
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 2,
-          "score": 18.63
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 6,
-          "score": 18.071
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 10,
-          "score": 17.897
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 2,
-          "score": 17.879
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 3,
-          "score": 17.71
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 14,
-          "score": 17.674
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
           "page": 1,
-          "score": 17.621
+          "score": 18.871
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 4,
+          "score": 18.438
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 2,
+          "score": 18.271
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 5,
-          "score": 17.538
+          "score": 17.682
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 9,
+          "score": 17.488
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 7,
+          "score": 17.452
+        },
+        {
+          "doc_id": "ostep-cpu-intro",
+          "page": 3,
+          "score": 17.267
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 12,
-          "score": 17.49
+          "score": 17.215
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 2,
+          "score": 17.179
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 11,
+          "score": 17.137
         }
       ]
     },
@@ -295,58 +364,192 @@
           8
         ]
       ],
-      "rank": 3,
-      "seconds": 0.22,
+      "rank": 1,
+      "seconds": 0.82,
       "top": [
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 12,
-          "score": 15.909
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 2,
-          "score": 15.674
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
           "page": 8,
-          "score": 15.634
+          "score": 16.701
         },
         {
           "doc_id": "ostep-threads-intro",
           "page": 1,
-          "score": 15.387
+          "score": 16.338
         },
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 10,
-          "score": 15.086
+          "page": 2,
+          "score": 15.486
         },
         {
-          "doc_id": "ostep-threads-intro",
-          "page": 16,
-          "score": 14.886
+          "doc_id": "rp2040-datasheet",
+          "page": 32,
+          "score": 15.461
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 198,
+          "score": 15.267
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 195,
+          "score": 15.253
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 197,
+          "score": 15.251
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 384,
+          "score": 15.21
         },
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 3,
-          "score": 14.717
+          "page": 12,
+          "score": 15.188
         },
         {
-          "doc_id": "ostep-cpu-api",
-          "page": 6,
-          "score": 14.508
+          "doc_id": "rp2040-datasheet",
+          "page": 29,
+          "score": 15.081
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "tag": "table",
+      "question": "Which registers set the output level of a GPIO pin?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          30
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.71,
+      "top": [
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 30,
+          "score": 17.028
         },
         {
-          "doc_id": "ostep-cpu-intro",
-          "page": 7,
-          "score": 14.428
+          "doc_id": "rp2040-datasheet",
+          "page": 48,
+          "score": 16.85
         },
         {
-          "doc_id": "ostep-cpu-intro",
-          "page": 5,
-          "score": 14.265
+          "doc_id": "rp2040-datasheet",
+          "page": 51,
+          "score": 16.506
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 41,
+          "score": 15.996
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 50,
+          "score": 15.469
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 49,
+          "score": 15.436
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 52,
+          "score": 15.249
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 59,
+          "score": 15.229
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 595,
+          "score": 15.004
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 63,
+          "score": 14.809
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "tag": "figure",
+      "question": "What are the seven layers of the OSI model?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          32
+        ],
+        [
+          "cn-systems-approach",
+          33
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.7,
+      "top": [
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 33,
+          "score": 17.472
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 31,
+          "score": 17.393
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 32,
+          "score": 17.283
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 34,
+          "score": 16.513
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 109,
+          "score": 15.171
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 25,
+          "score": 14.866
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 92,
+          "score": 14.577
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 51,
+          "score": 14.432
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 27,
+          "score": 14.319
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 54,
+          "score": 14.051
         }
       ]
     },
@@ -361,57 +564,57 @@
         ]
       ],
       "rank": 1,
-      "seconds": 0.21,
+      "seconds": 0.7,
       "top": [
         {
           "doc_id": "ostep-cpu-intro",
           "page": 6,
-          "score": 16.016
+          "score": 17.292
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 12,
-          "score": 14.525
+          "score": 14.904
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 5,
-          "score": 14.42
+          "score": 14.805
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 243,
+          "score": 14.802
         },
         {
           "doc_id": "ostep-cpu-intro",
-          "page": 3,
-          "score": 13.928
+          "page": 7,
+          "score": 14.721
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 8,
-          "score": 13.867
+          "score": 14.661
         },
         {
-          "doc_id": "ostep-cpu-intro",
-          "page": 4,
-          "score": 13.696
+          "doc_id": "liec-digital",
+          "page": 349,
+          "score": 14.453
         },
         {
-          "doc_id": "ostep-cpu-api",
-          "page": 15,
-          "score": 13.605
+          "doc_id": "liec-digital",
+          "page": 77,
+          "score": 14.287
         },
         {
           "doc_id": "ostep-cpu-intro",
           "page": 10,
-          "score": 13.57
+          "score": 14.267
         },
         {
-          "doc_id": "ostep-cpu-api",
-          "page": 8,
-          "score": 13.554
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 9,
-          "score": 13.548
+          "doc_id": "liec-digital",
+          "page": 325,
+          "score": 14.034
         }
       ]
     },
@@ -425,58 +628,188 @@
           11
         ]
       ],
-      "rank": 3,
-      "seconds": 0.19,
+      "rank": 1,
+      "seconds": 0.7,
       "top": [
         {
           "doc_id": "ostep-cpu-api",
-          "page": 5,
-          "score": 15.789
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 8,
-          "score": 15.6
-        },
-        {
-          "doc_id": "ostep-cpu-api",
           "page": 11,
-          "score": 15.115
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 14,
-          "score": 14.966
+          "score": 17.077
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 6,
-          "score": 14.741
+          "score": 16.745
         },
         {
           "doc_id": "ostep-cpu-api",
-          "page": 3,
-          "score": 14.633
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 13,
-          "score": 14.44
+          "page": 7,
+          "score": 16.214
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 1,
-          "score": 14.39
+          "score": 16.112
         },
         {
           "doc_id": "ostep-cpu-api",
-          "page": 2,
-          "score": 14.389
+          "page": 14,
+          "score": 15.976
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 10,
+          "score": 15.955
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 8,
+          "score": 15.779
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 4,
-          "score": 14.211
+          "score": 15.623
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 5,
+          "score": 15.595
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 2,
+          "score": 14.894
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "tag": "compare",
+      "question": "How are components connected in a series circuit versus a parallel circuit?",
+      "expect": [
+        [
+          "liec-dc",
+          142
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.71,
+      "top": [
+        {
+          "doc_id": "liec-dc",
+          "page": 142,
+          "score": 21.196
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 140,
+          "score": 21.137
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 141,
+          "score": 21.08
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 207,
+          "score": 20.892
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 149,
+          "score": 20.742
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 208,
+          "score": 20.678
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 154,
+          "score": 20.285
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 209,
+          "score": 19.956
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 152,
+          "score": 19.798
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 145,
+          "score": 19.772
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "tag": "compare",
+      "question": "What is the difference between TCP and UDP?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          34
+        ]
+      ],
+      "rank": 2,
+      "seconds": 0.72,
+      "top": [
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 237,
+          "score": 17.259
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 34,
+          "score": 17.124
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 462,
+          "score": 16.815
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 33,
+          "score": 16.757
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 263,
+          "score": 16.745
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 241,
+          "score": 16.403
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 256,
+          "score": 16.343
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 277,
+          "score": 16.331
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 342,
+          "score": 16.195
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 448,
+          "score": 16.096
         }
       ]
     },
@@ -494,58 +827,58 @@
           5
         ]
       ],
-      "rank": 8,
-      "seconds": 0.2,
+      "rank": 3,
+      "seconds": 0.72,
       "top": [
         {
           "doc_id": "ostep-vm-paging",
           "page": 8,
-          "score": 19.523
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 3,
-          "score": 18.986
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 2,
-          "score": 18.693
+          "score": 19.885
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 9,
-          "score": 18.536
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 1,
-          "score": 17.807
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 11,
-          "score": 17.257
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 6,
-          "score": 17.091
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 5,
-          "score": 16.92
+          "score": 19.794
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 4,
-          "score": 16.913
+          "score": 19.606
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 3,
+          "score": 19.457
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 10,
+          "score": 18.982
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 6,
+          "score": 18.522
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 2,
+          "score": 18.211
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 1,
+          "score": 17.706
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 11,
+          "score": 17.629
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 12,
-          "score": 16.907
+          "score": 17.233
         }
       ]
     },
@@ -563,58 +896,58 @@
           13
         ]
       ],
-      "rank": 1,
-      "seconds": 0.17,
+      "rank": 2,
+      "seconds": 0.74,
       "top": [
+        {
+          "doc_id": "liec-digital",
+          "page": 313,
+          "score": 15.344
+        },
         {
           "doc_id": "ostep-threads-intro",
           "page": 13,
-          "score": 16.009
+          "score": 14.8
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 314,
+          "score": 14.722
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 514,
+          "score": 13.591
         },
         {
           "doc_id": "ostep-threads-intro",
           "page": 10,
-          "score": 15.314
+          "score": 13.508
         },
         {
-          "doc_id": "ostep-threads-intro",
-          "page": 14,
-          "score": 13.967
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 13.128
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 316,
+          "score": 13.098
         },
         {
           "doc_id": "ostep-threads-intro",
           "page": 15,
-          "score": 12.954
+          "score": 12.938
         },
         {
-          "doc_id": "ostep-threads-intro",
-          "page": 16,
-          "score": 11.183
+          "doc_id": "rp2040-datasheet",
+          "page": 23,
+          "score": 12.649
         },
         {
-          "doc_id": "ostep-threads-intro",
-          "page": 8,
-          "score": 10.944
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 5,
-          "score": 10.677
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 10,
-          "score": 10.531
-        },
-        {
-          "doc_id": "ostep-threads-intro",
-          "page": 2,
-          "score": 10.5
-        },
-        {
-          "doc_id": "ostep-cpu-intro",
-          "page": 8,
-          "score": 10.399
+          "doc_id": "rp2040-datasheet",
+          "page": 205,
+          "score": 12.325
         }
       ]
     },
@@ -628,58 +961,58 @@
           6
         ]
       ],
-      "rank": 1,
-      "seconds": 0.17,
+      "rank": 2,
+      "seconds": 0.71,
       "top": [
         {
           "doc_id": "ostep-vm-paging",
-          "page": 6,
-          "score": 15.916
-        },
-        {
-          "doc_id": "ostep-vm-paging",
           "page": 14,
-          "score": 15.797
+          "score": 16.081
         },
         {
           "doc_id": "ostep-vm-paging",
-          "page": 10,
-          "score": 14.29
+          "page": 6,
+          "score": 15.532
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 3,
-          "score": 13.967
+          "score": 14.517
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 5,
-          "score": 13.954
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 7,
-          "score": 13.696
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 4,
-          "score": 13.373
-        },
-        {
-          "doc_id": "ostep-vm-paging",
-          "page": 11,
-          "score": 13.178
+          "score": 14.435
         },
         {
           "doc_id": "ostep-vm-paging",
           "page": 8,
-          "score": 12.778
+          "score": 14.164
         },
         {
           "doc_id": "ostep-vm-paging",
-          "page": 12,
-          "score": 12.428
+          "page": 11,
+          "score": 14.144
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 7,
+          "score": 13.497
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 376,
+          "score": 13.167
+        },
+        {
+          "doc_id": "ostep-vm-paging",
+          "page": 10,
+          "score": 13.042
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 370,
+          "score": 12.938
         }
       ]
     },
@@ -693,58 +1026,598 @@
           4
         ]
       ],
-      "rank": 5,
-      "seconds": 0.19,
+      "rank": 2,
+      "seconds": 0.74,
       "top": [
         {
           "doc_id": "ostep-cpu-api",
           "page": 11,
-          "score": 15.758
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 5,
-          "score": 15.382
-        },
-        {
-          "doc_id": "ostep-cpu-api",
-          "page": 14,
-          "score": 15.369
-        },
-        {
-          "doc_id": "ostep-threads-intro",
-          "page": 16,
-          "score": 15.245
+          "score": 17.384
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 4,
-          "score": 15.192
+          "score": 17.349
         },
         {
           "doc_id": "ostep-cpu-api",
-          "page": 8,
-          "score": 15.059
+          "page": 14,
+          "score": 17.153
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 15,
-          "score": 14.99
+          "score": 16.578
         },
         {
-          "doc_id": "ostep-threads-intro",
-          "page": 5,
-          "score": 14.118
+          "doc_id": "ostep-cpu-api",
+          "page": 8,
+          "score": 16.295
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 3,
-          "score": 14.083
+          "score": 16.025
+        },
+        {
+          "doc_id": "ostep-cpu-api",
+          "page": 5,
+          "score": 15.915
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "score": 15.709
         },
         {
           "doc_id": "ostep-cpu-api",
           "page": 1,
-          "score": 14.074
+          "score": 15.69
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 349,
+          "score": 15.563
+        }
+      ]
+    },
+    {
+      "id": "q19",
+      "tag": "mechanism",
+      "question": "How do the two NOR gates in an S-R latch store one bit?",
+      "expect": [
+        [
+          "liec-digital",
+          312
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.72,
+      "top": [
+        {
+          "doc_id": "liec-digital",
+          "page": 312,
+          "score": 20.252
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 325,
+          "score": 18.153
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 318,
+          "score": 18.061
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 76,
+          "score": 17.964
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 322,
+          "score": 17.887
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 316,
+          "score": 17.833
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 315,
+          "score": 17.768
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 405,
+          "score": 17.473
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 85,
+          "score": 17.408
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 17.313
+        }
+      ]
+    },
+    {
+      "id": "q20",
+      "tag": "table",
+      "question": "Which input combination is invalid for an S-R latch?",
+      "expect": [
+        [
+          "liec-digital",
+          312
+        ]
+      ],
+      "rank": 2,
+      "seconds": 0.74,
+      "top": [
+        {
+          "doc_id": "liec-digital",
+          "page": 315,
+          "score": 18.658
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 312,
+          "score": 18.296
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 17.807
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 316,
+          "score": 17.412
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 318,
+          "score": 17.259
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 317,
+          "score": 17.146
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 325,
+          "score": 16.793
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 314,
+          "score": 16.707
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 313,
+          "score": 16.616
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 319,
+          "score": 16.577
+        }
+      ]
+    },
+    {
+      "id": "q21",
+      "tag": "procedure",
+      "question": "How does TCP establish a connection?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          242
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.74,
+      "top": [
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 242,
+          "score": 15.922
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 243,
+          "score": 15.302
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "score": 15.206
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 238,
+          "score": 15.0
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 241,
+          "score": 14.942
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 261,
+          "score": 14.868
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 263,
+          "score": 14.862
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 431,
+          "score": 14.782
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 239,
+          "score": 14.746
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 237,
+          "score": 14.723
+        }
+      ]
+    },
+    {
+      "id": "q22",
+      "tag": "figure",
+      "question": "What states does a TCP connection pass through while it is opened and closed?",
+      "expect": [
+        [
+          "cn-systems-approach",
+          244
+        ],
+        [
+          "cn-systems-approach",
+          243
+        ]
+      ],
+      "rank": 3,
+      "seconds": 0.72,
+      "top": [
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 245,
+          "score": 20.475
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 431,
+          "score": 20.408
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 243,
+          "score": 20.391
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 242,
+          "score": 19.785
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 241,
+          "score": 19.559
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 244,
+          "score": 19.553
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 251,
+          "score": 19.458
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 462,
+          "score": 19.148
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 238,
+          "score": 18.944
+        },
+        {
+          "doc_id": "cn-systems-approach",
+          "page": 407,
+          "score": 18.855
+        }
+      ]
+    },
+    {
+      "id": "q23",
+      "tag": "definition",
+      "question": "What is a hardware spinlock?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          31
+        ],
+        [
+          "rp2040-datasheet",
+          43
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.71,
+      "top": [
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 31,
+          "score": 16.672
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 29,
+          "score": 15.307
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 54,
+          "score": 14.543
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 42,
+          "score": 14.275
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 45,
+          "score": 14.27
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 47,
+          "score": 14.239
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 46,
+          "score": 14.133
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 43,
+          "score": 14.052
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 44,
+          "score": 13.992
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 186,
+          "score": 13.017
+        }
+      ]
+    },
+    {
+      "id": "q24",
+      "tag": "table",
+      "question": "Which register reads the current level of the GPIO pins?",
+      "expect": [
+        [
+          "rp2040-datasheet",
+          48
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.71,
+      "top": [
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 48,
+          "score": 16.426
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 30,
+          "score": 16.321
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 51,
+          "score": 15.566
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 14,
+          "score": 15.281
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 195,
+          "score": 15.093
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 41,
+          "score": 15.085
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 29,
+          "score": 15.066
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 209,
+          "score": 15.044
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 49,
+          "score": 14.982
+        },
+        {
+          "doc_id": "rp2040-datasheet",
+          "page": 50,
+          "score": 14.871
+        }
+      ]
+    },
+    {
+      "id": "q25",
+      "tag": "mechanism",
+      "question": "How does a voltage divider split the supply voltage between resistors?",
+      "expect": [
+        [
+          "liec-dc",
+          182
+        ],
+        [
+          "liec-dc",
+          183
+        ]
+      ],
+      "rank": 3,
+      "seconds": 0.73,
+      "top": [
+        {
+          "doc_id": "liec-dc",
+          "page": 201,
+          "score": 18.256
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 184,
+          "score": 18.148
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 183,
+          "score": 17.803
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 181,
+          "score": 17.488
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 187,
+          "score": 17.164
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 257,
+          "score": 16.845
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 194,
+          "score": 16.835
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 203,
+          "score": 16.785
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 200,
+          "score": 16.737
+        },
+        {
+          "doc_id": "liec-dc",
+          "page": 254,
+          "score": 16.688
+        }
+      ]
+    },
+    {
+      "id": "q26",
+      "tag": "compare",
+      "question": "What is the difference between a latch and a flip-flop?",
+      "expect": [
+        [
+          "liec-digital",
+          319
+        ],
+        [
+          "liec-digital",
+          320
+        ]
+      ],
+      "rank": 1,
+      "seconds": 0.73,
+      "top": [
+        {
+          "doc_id": "liec-digital",
+          "page": 319,
+          "score": 20.239
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 324,
+          "score": 20.182
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 323,
+          "score": 20.12
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 325,
+          "score": 19.737
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 320,
+          "score": 19.52
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 343,
+          "score": 19.487
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 432,
+          "score": 19.387
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 326,
+          "score": 19.38
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 322,
+          "score": 19.196
+        },
+        {
+          "doc_id": "liec-digital",
+          "page": 362,
+          "score": 18.948
         }
       ]
     }

@@ -44,10 +44,11 @@ another OpenAI-compatible route, with route-specific validation and hints (`src/
 embedding model is refused at query time until the text vectors are rebuilt. Page-image retrieval (ColSmol)
 is the final feature, built in `src/visual.py` with its own offline index. `ColSmolEmbedder` auto-selects
 Intel XPU (bf16), then NVIDIA CUDA (implemented, not measured on NVIDIA hardware here), then CPU (fp32);
-on the development laptop's Intel Arc 140V the XPU path measured ~0.90 s per 120-DPI page (batch 2) vs
-15.9–17.4 s/page CPU on OSTEP and ~19.7 s/page on liec. The four OSTEP chapters (59 pages) were scored with
-256M for a partial Phase 2 result on the 11 questions with built documents
-(`docs/eval/visual-eval.md`, 13 skipped); the 500M full index is being built on XPU. The earlier
+on the development laptop's Intel Arc 140V the XPU path measured ~0.85–0.90 s per 120-DPI page in the
+full build (batch 2), vs 15.9–17.4 s/page CPU on OSTEP and ~19.7 s/page on liec. The full 500M index
+built all 1,712 pages in 26.0 min on XPU, and the 24-question Phase 2 score is Hit@1 13/24 (54%),
+Hit@5 23/24 (96%), MRR 0.73, all 3 figure questions in the top 5 (`docs/eval/visual-eval.md`);
+the earlier 256M OSTEP-subset partial run scored 11 questions (13 skipped). The earlier
 "cut" notes were corrected on 16 Dec. The author's 16 Dec estimate is 70–80% complete, with a self-set planned
 final date of 31 Dec (not a mentor-imposed deadline; 15 Jan is the hard submission limit);
 January is report and submission only.
@@ -95,8 +96,8 @@ January is report and submission only.
 | `scripts/eval_visual.py` | 181 | Phase 2 retrieval score on the tagged sheet: Hit@1, Hit@5, MRR, per-question ranks, query time, runtime reporting; skips questions whose expected document has no built index and counts them; writes `docs/eval/visual-eval.json` |
 | `tests/test_visual.py` | 539 | MaxSim maths, resumable/forced builds, batched builds, per-batch confirm stop and batch-size guards, changed-PDF and wrong-model guards, runtime selection (XPU/CUDA/CPU, dtype defaults, explicit overrides, optimiser fallback), ranking order, page-text joining, CLI, missing-dependency message; fake embedder, no torch |
 | `tests/test_vision_setup.py` | 59 | setup-time hardware detection and wheel selection for Intel XPU, NVIDIA CUDA, CPU fallback and env override, without real GPU hardware |
-| `docs/eval/visual-eval.md` | — | Partial Phase 2 result (256M run; default since switched to 500M): four OSTEP chapters (59 pages), 11/24 questions scored, 13 skipped, Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, q09 figure rank 1; caveats and pending build |
-| `docs/eval/visual-eval.json` | — | Raw per-question ranks and top-k pages from that 256M partial run; mean warm query 0.19 s |
+| `docs/eval/visual-eval.md` | - | Full Phase 2 result (ColSmol-500M, XPU, all 8 documents, 1,712 pages, 24/24 questions scored, 0 skipped): Hit@1 13/24 (54%), Hit@5 23/24 (96%), MRR 0.73, all 3 figure questions in top 5, mean warm query 0.73 s; earlier 256M OSTEP-subset partial run kept as history |
+| `docs/eval/visual-eval.json` | - | Raw per-question ranks and top-k pages from the full 500M run; mean warm query 0.73 s |
 | `docs/eval/qwen-9b-perf.md` | — | qwen3.5-9b short performance check (3 questions): preloaded/warm state (load time not recorded), retrieval, first piece, total, citations, and why it is not a hand-score benchmark |
 | `docs/eval/qwen-9b-perf.json` | — | Raw timings and answers from that 3-question check |
 | `scripts/run_hand_score.py` | 165 | runs the fixed 24-answer set (every answerable question) through `evaluate(..., answers=True)` and writes raw answers, sources and latency for hand scoring; it never labels an answer |
@@ -280,7 +281,11 @@ liec), model load ~5-15 s, ~1 GB XPU memory; batch 4/8 were slower and batch 16 
 resumable by `scripts/build_visual_index.py` (pages can be encoded in batches of `--batch-size`,
 default 2, with a `Should I start pages X? [y/N]` prompt before each batch in a terminal;
 `--no-confirm` skips it), ~284 KB per page on disk, and `scripts/eval_visual.py` scores it on the
-tagged sheet. A 256M run indexed the four OSTEP chapters (59 pages) and produced the recorded partial score; the model was switched to 500M on 16 Dec and the full XPU rebuild is running. No OCR is involved: the image retriever ranks
+tagged sheet. Full 500M run on 18 Dec: 1,712 pages built in 26.0 min on XPU (1,481 pages in that
+run, 231 already present); 24/24 questions scored, Hit@1 13/24 (54%), Hit@5 23/24 (96%),
+MRR 0.73, all 3 figure questions in the top 5, mean warm query 0.73 s. The earlier 256M run
+(59 OSTEP pages, 11 questions, 13 skipped) is kept as history in `docs/eval/visual-eval.md`.
+No OCR is involved: the image retriever ranks
 pages, it never turns a picture into quoted text. Earlier notes that ColSmol was cut at the
 end of week 4 were wrong and were corrected on 16 Dec.
 
@@ -529,13 +534,11 @@ from.
 **16 Dec revision: target date and remaining work.** The author's own estimate is 70–80%
 complete. The **planned final date is 31 Dec 2026** - self-set, not a deadline the mentor
 imposed, and the aim is to finish at or before it. **15 Jan 2027 is the only hard limit**
-(final submission for all). Remaining before 31 Dec: finish the page-image index build and the full 24-question Phase 2
-score (the four OSTEP chapters, 59 pages, are indexed and the partial 11-question score is
-recorded in `docs/eval/visual-eval.md`; the other four documents and 13 skipped questions
-remain), the installer rebuild and clean-VM check (item 5.2; the author reports the installer
-works on the college system and installs the Python packages, with LM Studio and both models
-still a target-machine prerequisite), hardware fallback, storage view, composer, diagram limits
-written down, and the doc corrections; feature freeze 31 Dec.
+(final submission for all). Remaining before 31 Dec: the installer rebuild and clean-VM check (item 5.2;
+the author reports the installer works on the college system and installs the Python packages, with
+LM Studio and both models still a target-machine prerequisite), hardware fallback, storage view,
+composer, diagram limits written down, and the doc corrections; feature freeze 31 Dec. The 500M
+page-image index (1,712 pages) and full 24-question Phase 2 score are complete.
 January (1–15 Jan) is report writing and submission only: draft chapters, assemble screenshots
 and appendix, evaluation tables, formatting pass to the MSBTE spec, citation cross-check,
 front matter, print and bind, submit by 15 Jan. Demo and presentation preparation (slides,
@@ -565,14 +568,15 @@ the before-and-after numbers can be watched in the window as well as the termina
   accuracy alone does not certify an answer. The scoring is single-model, single-run and not blind,
   and the five refusal questions are excluded from it. The page-image retriever (ColSmol-500M by
   default, 256M selectable; MaxSim over rendered pages) is the final feature; its index is
-  built offline at ~12 s per 120-DPI page on CPU (measured 11.6–13.3 s with 500M) and ~284 KB,
-  and it ranks pages by picture but does not OCR them, so a scanned page still yields no
-  quotable text and a question that describes only a figure is retrieved only when its image
-  index is built and the wording resembles the figure's content. A 256M run indexed the four
-  OSTEP chapters (59 pages) and its partial Phase 2 score covers the 11 questions whose
-  documents are built (13 skipped): Hit@1 5/11, Hit@5 9/11, MRR 0.58, q09 figure rank 1
-  (`docs/eval/visual-eval.md`); the 256M index was cleared, the 500M full build (~6 h, ~500 MB)
-  is running, and the other four documents and full 24-question score are still open. Raw
+  built offline at ~0.85-0.90 s per 120-DPI page on the Arc XPU (vs 15.9-17.4 s/page CPU on
+  OSTEP and ~19.7 s/page on liec) and ~284 KB per page. It ranks pages by picture but does not
+  OCR them, so a scanned page still yields no quotable text and a question that describes only a
+  figure is retrieved only when its image index is built and the wording resembles the figure's
+  content. The full 500M index covers all eight documents and 1,712 pages (26.0 min on XPU) and
+  the full 24-question Phase 2 score is Hit@1 13/24 (54%), Hit@5 23/24 (96%), MRR 0.73, all 3
+  figure questions in the top 5; the only expected page outside the top 5 is q02 at rank 6
+  (`docs/eval/visual-eval.md`). The earlier 256M OSTEP-subset partial run (11 questions scored,
+  13 skipped, Hit@1 5/11, Hit@5 9/11, MRR 0.58) is kept as history. Raw
   MaxSim scores are not comparable to cosine or across models (the same page scored 17.41
   under ColSmol-500M and 17.40 under 256M), so it stays a separate ranker rather than a fused
   weight.
@@ -619,13 +623,12 @@ the before-and-after numbers can be watched in the window as well as the termina
 - Table chunks run to ~3,200 characters, 4× text chunks. If short table questions miss,
   split table pages at register headings instead of by size.
 - Vector diagrams (pinouts, block diagrams) contribute no text. The rendered cited-page pane
-  lets a reader see them; the page-image retriever (`src/visual.py`, ColSmol-500M MaxSim) can
-  rank them by picture once its index is built, which costs about 6 hours for the 1,712 pages
-  on CPU and ~500 MB on disk; a 256M run built the 59 OSTEP pages and recorded the partial
-  Phase 2 score noted above, the 256M index was cleared and the 500M full build is running. It
-  is a separate ranker (its score is not a cosine), it does not OCR, and a question that
-  describes only a figure may still need topic words in the query; the rendered pane stays how
-  a reader sees the diagram.
+  lets a reader see them; the page-image retriever (`src/visual.py`, ColSmol-500M MaxSim) also
+  ranks them by picture over the full 1,712-page index (built in 26.0 min on the Arc XPU,
+  ~500 MB on disk); its full Phase 2 retrieval score is Hit@1 13/24 (54%), Hit@5 23/24 (96%),
+  MRR 0.73, all 3 figure questions in the top 5. It is a separate ranker (its score is not a
+  cosine), it does not OCR, and a question that describes only a figure may still need topic
+  words in the query; the rendered pane stays how a reader sees the diagram.
 - Scope is text-layer PDFs. A scanned PDF is detected (`has_text_layer`, `empty_pages`) and
   reported, but yields no text chunks; OCR is deliberately out of scope. The corpus build
   names the empty pages and skips a document with zero chunks. Rendering can show a scanned
