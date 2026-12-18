@@ -95,13 +95,12 @@ What the 29 and 30 Dec passes changed:
   background job and the page shows a progress bar, percentage and chunks embedded beside a
   **Cancel** button that stops after the current batch and removes the saved copy. Removal
   calls `DELETE /api/documents` and leaves the demo library intact.
-- **Name and icon.** The window, installer and exe are `pixeloPDF`. The 31 Dec mark is a lime
-  rounded tile with one bold dark `P` and nothing else: the earlier pixel-art tile with a
-  checkerboard page, magnifier and loose pixels turned to noise at 16-32 px, which is the size
-  the window title bar and taskbar actually show. The basic mark is rendered at 1024 px and
-  exported to the 512-px tile, a multi-size `.ico` (16-256 px), the 64-px favicon and the inline
-  `Logo.jsx` used beside the wordmark. `icon-sizes-31-dec.png` shows 16, 24, 32, 48, 64 and
-  128 px on both themes.
+- **Name and icon.** The window, installer and exe are `pixeloPDF`. The mark is a glowing
+  lime rounded tile with a folded corner, code brackets around a pixel `P` and a magnifier
+  over the `P`; the bold shapes are kept simple so they still read at 16-32 px in the
+  window title bar and taskbar. It is rendered at 1024 px and exported to the 512-px tile,
+  a multi-size `.ico` (16-256 px), the 64-px favicon and the inline `Logo.jsx` used beside
+  the wordmark. `icon-sizes-31-dec.png` shows 16, 24, 32, 48, 64 and 128 px on both themes.
 
 | Reference element | 29 Dec window | Next |
 | --- | --- | --- |

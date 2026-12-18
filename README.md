@@ -798,7 +798,7 @@ and a scrollable enlarged page viewer. On 31 Dec History became a real page: ans
 in the browser, a conversation can be reopened with its scope, and the list can be cleared. On
 31 Dec the model backend moved from Ollama to LM Studio after Ollama's GPU runner proved
 unreliable; the corpus was re-embedded, the defaults and the Setup/Settings checks followed, and
-the icon was redrawn as a basic lime tile with a dark P (the detailed mark was unreadable at 16 px). The same block added Stop/Escape for a streaming answer, a timeout
+the icon is a glowing lime tile with code brackets, a pixel P and a magnifier. The same block added Stop/Escape for a streaming answer, a timeout
 message that names the Request timeout setting, and manifest titles in the prompt. Uploads now
 run as a background job with a polled percentage and a Cancel button that stops between batches
 and leaves nothing behind. The fixed 24-answer set was hand-scored on the LM Studio 4B build:
