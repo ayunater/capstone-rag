@@ -78,7 +78,9 @@ class PageHit:
 class SearchIndex:
     """The whole corpus in memory: one normalised matrix plus chunk records."""
 
-    def __init__(self, vectors: np.ndarray, records: list[dict]) -> None:
+    def __init__(
+        self, vectors: np.ndarray, records: list[dict], *, model: str | None = None
+    ) -> None:
         matrix = np.asarray(vectors, dtype=np.float32)
         if matrix.ndim != 2:
             raise SearchError(f"vectors must be 2-D, got shape {matrix.shape}")
@@ -91,6 +93,9 @@ class SearchIndex:
         norms[norms == 0] = 1.0
         self.vectors = matrix / norms
         self.records = records
+        # Set by load_index from the vector files; direct test fixtures may
+        # omit it, in which case query-time model compatibility is not checked.
+        self.model = model
 
         # Page -> its chunks, in chunk order. Built once so expanding a hit to a
         # whole page never rescans the 5,988 records.
@@ -322,6 +327,7 @@ def load_index(
 
     matrices: list[np.ndarray] = []
     records: list[dict] = []
+    models: set[str] = set()
     for vector_file in vector_files:
         index = load_vectors(vector_file)
         if index.doc_prefix != document_prefix(index.model):
@@ -329,6 +335,7 @@ def load_index(
                 f"{vector_file.name} was embedded without the task prefix "
                 f"{index.model!r} expects; run `python -m src.embed --build`"
             )
+        models.add(index.model)
         chunk_file = chunk_root / f"{vector_file.stem}.jsonl"
         if not chunk_file.is_file():
             raise SearchError(
@@ -344,7 +351,13 @@ def load_index(
         records.extend(by_id[chunk_id] for chunk_id in index.chunk_ids)
         matrices.append(index.vectors)
 
-    return SearchIndex(np.vstack(matrices), records)
+    if len(models) > 1:
+        raise SearchError(
+            "vector files mix embedding models ("
+            + ", ".join(sorted(models))
+            + "); rebuild with `python -m src.embed --build --force`"
+        )
+    return SearchIndex(np.vstack(matrices), records, model=next(iter(models)))
 
 
 def _query_vector(question: str, model_name: str) -> np.ndarray:
@@ -352,6 +365,22 @@ def _query_vector(question: str, model_name: str) -> np.ndarray:
         raise SearchError("question is empty")
     text = query_prefix(model_name) + question.strip()
     return embed_texts([text], model=model_name)[0]
+
+
+def _check_embedding_model(index: SearchIndex, model_name: str) -> None:
+    """Refuse a query model that does not match the vectors on disk.
+
+    Changing provider/model in Settings must not silently rank the corpus with
+    a different embedding space. A rebuild with the new model is the explicit
+    way to switch.
+    """
+    expected = getattr(index, "model", None)
+    if expected is not None and expected != model_name:
+        raise SearchError(
+            f"the saved vectors were built with {expected!r}, but the configured "
+            f"embedding model is {model_name!r}; restore embed_model or rebuild "
+            "with `python -m src.embed --build --force`"
+        )
 
 
 def search(
@@ -365,6 +394,7 @@ def search(
     """Embed the question once, then rank the saved vectors (or one document)."""
     index = index if index is not None else load_index()
     model_name = model or settings.get("embed_model")
+    _check_embedding_model(index, model_name)
     vector = _query_vector(question, model_name)
     return index.search_vector(vector, k=k, doc_id=doc_id)
 
@@ -409,6 +439,7 @@ def search_pages(
     if hybrid is None:
         hybrid = bool(settings.get("hybrid", True))
     model_name = model or settings.get("embed_model")
+    _check_embedding_model(index, model_name)
     vector = _query_vector(question, model_name)
 
     if hybrid:

@@ -45,6 +45,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k", type=int, default=10, help="depth to search (MRR needs >1)")
     parser.add_argument("--out", metavar="FILE", help="write the raw result as JSON")
     parser.add_argument("--root", metavar="DIR", help="index folder (default: index/visual)")
+    parser.add_argument(
+        "--device",
+        choices=("auto", "xpu", "cuda", "cpu"),
+        default="auto",
+        help="encoder device (default: auto - xpu, then cuda, then cpu)",
+    )
+    parser.add_argument(
+        "--dtype",
+        choices=("auto", "float32", "float16", "bfloat16"),
+        default="auto",
+        help="encoder precision (default: auto - bf16 on GPU, fp32 on cpu)",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -68,9 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(runnable)} question(s); {skipped} skipped (document not built)")
     print(f"documents: {', '.join(sorted(built))}\n")
 
-    embedder = ColSmolEmbedder(index.model())
+    embedder = ColSmolEmbedder(index.model(), device=args.device, dtype=args.dtype)
     # Load the encoder and every page matrix once, before timing questions.
     try:
+        embedder.load()
+        print(f"encoder: {embedder.device}/{embedder.dtype}\n")
         index.search("warm up", k=1, embedder=embedder)
     except VisualError as exc:
         print(f"error: {exc}", file=sys.stderr)

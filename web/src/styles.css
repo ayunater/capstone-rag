@@ -2066,7 +2066,8 @@ code {
   text-transform: uppercase;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   height: 38px;
   padding: 0 11px;
@@ -2078,7 +2079,8 @@ code {
   font-size: 12.5px;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   border-color: var(--accent);
   outline: none;
 }

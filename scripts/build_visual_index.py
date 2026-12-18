@@ -1,10 +1,13 @@
 """Encode corpus pages as ColSmol image vectors, one file per page.
 
 This is the offline half of the page-image retriever. It is deliberately not
-part of startup: one page costs ~12 s on CPU (measured 16 Dec, 120 DPI,
+part of startup: one page costs ~12 s on CPU fp32 (measured 16 Dec, 120 DPI,
 ColSmol-500M: 11.6-13.3 s), so the 1,712-page corpus is a roughly six-hour
-job, and an app that blocked on it would look broken. Run it once, leave it,
-and ``src.visual`` reads the result.
+job there, and an app that blocked on it would look broken. With an Intel XPU
+(torch 2.16.0+xpu, bf16) the same page measured 0.46-0.90 s, so the encoder
+picks XPU, then CUDA, then CPU automatically; ``--device`` and ``--dtype``
+override the choice. Run it once, leave it, and ``src.visual`` reads the
+result.
 
 Each page is written to ``index/visual/<doc_id>/pNNNN.npy`` after encoding, so
 Ctrl-C is safe: the next run skips what exists and continues. Up to
@@ -15,6 +18,7 @@ call. ``--limit`` builds the first few pages of a document for a quick trial.
     python scripts/build_visual_index.py --limit 8 --doc liec-dc
     python scripts/build_visual_index.py --no-confirm      # unattended run
     python scripts/build_visual_index.py                 # every corpus page
+    python scripts/build_visual_index.py --device cpu --dtype float32
     python scripts/build_visual_index.py --pdf C:/tmp/x.pdf --doc-id my-notes
 
 In a terminal the builder asks ``Should I start pages X? [y/N]`` before each
@@ -43,6 +47,8 @@ from src.visual import (  # noqa: E402
     DEFAULT_BATCH_SIZE,
     DEFAULT_DPI,
     DEFAULT_MODEL,
+    DEVICE_CHOICES,
+    DTYPE_CHOICES,
     ColSmolEmbedder,
     VisualError,
     build_document,
@@ -130,6 +136,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument(
+        "--device",
+        choices=DEVICE_CHOICES,
+        default="auto",
+        help="encoder device (default: auto - xpu, then cuda, then cpu)",
+    )
+    parser.add_argument(
+        "--dtype",
+        choices=DTYPE_CHOICES,
+        default="auto",
+        help="encoder precision (default: auto - bf16 on GPU, fp32 on cpu)",
+    )
+    parser.add_argument(
         "--force", action="store_true", help="re-encode pages that already exist"
     )
     parser.add_argument(
@@ -154,16 +172,31 @@ def main(argv: list[str] | None = None) -> int:
             min(args.limit, len(pages) if pages is not None else page_count(pdf))
             for pdf, _, pages in planned
         )
-    print(
-        f"{len(planned)} document(s), {total_pages} page(s), {args.model} at {args.dpi} DPI",
-        flush=True,
-    )
-    print(
-        f"about {human(total_pages * 12.4)} of encoding at the measured 12.4 s/page (ColSmol-500M)",
-        flush=True,
-    )
 
-    embedder = ColSmolEmbedder(args.model)
+    embedder = ColSmolEmbedder(args.model, device=args.device, dtype=args.dtype)
+    try:
+        embedder.load()
+    except VisualError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    runtime = f"{embedder.device}/{embedder.dtype}"
+    print(
+        f"{len(planned)} document(s), {total_pages} page(s), {args.model} at {args.dpi} DPI"
+        f" on {runtime}",
+        flush=True,
+    )
+    if embedder.device == "cpu":
+        estimate = (
+            f"up to about {human(total_pages * 12.4)} if none were cached "
+            "(measured 12.4 s/page on CPU fp32)"
+        )
+    else:
+        estimate = (
+            f"up to about {human(total_pages * 0.9)} if none were cached "
+            "(rough GPU estimate; XPU measured 0.46-0.90 s/page, CUDA not measured)"
+        )
+    print(estimate, flush=True)
+
     run_started = time.perf_counter()
     failures = 0
     encoded_total = 0

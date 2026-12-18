@@ -29,19 +29,28 @@ like this question", and the text index still answers everything else.
 
 Cost, measured on the development laptop (8 logical CPUs, no GPU, CPU torch)
 ----------------------------------------------------------------------------
-* ColSmol-500M: model load 10 s, query encode 0.14 s, one 120-DPI page
-  11.6-13.3 s (two encodes) - the image processor resizes to a fixed patch
-  grid, so DPI barely matters
+* ColSmol-500M on CPU fp32: model load 10 s, query encode 0.14 s, one
+  120-DPI page 11.6-13.3 s (two encodes) - the image processor resizes to
+  a fixed patch grid, so DPI barely matters
+* the same model on Intel Arc 140V XPU (torch 2.16.0+xpu, bf16, driver
+  32.0.101.9261): load about 4.5-5 s, warm query 0.08 s, one page
+  0.46-0.90 s including a 2-page batch in a 35-page run (about 17-35x
+  faster than CPU). CUDA uses the same path (bf16 when supported, else
+  fp16) but was not measured on NVIDIA hardware here
 * 1,135 x 128 float16 per page = 284 KB, so the 1,712 corpus pages are
-  ~500 MB and roughly a 6-hour job
+  ~500 MB and on XPU a tens-of-minutes job instead of roughly 6 hours
+
+The device defaults to the best available one (xpu, cuda, cpu) and the
+dtype follows it (bf16 on xpu, bf16/fp16 on cuda, fp32 on cpu). ``--device``
+and ``--dtype`` override that.
 
 Indexing is therefore an offline, resumable job
 (``scripts/build_visual_index.py``): a page is written to its own file, so a
 killed run continues where it stopped. The builder can pass several rendered
 pages per encoder call (``--batch-size``, default 2); a batch of 2 measured
-13.9 s/page on 16 Dec against 12.4 s/page for one page, so batching is for
-the per-batch pause, not speed. Searching is fast - the query is 24 patches and
-each document is
+13.9 s/page on CPU fp32 on 16 Dec against 12.4 s/page for one page, so
+batching is for the per-batch pause, not speed. Searching is fast - the
+query is 24 patches and each document is
 a block matmul.
 
     python -m src.visual "what states can a process be in"
@@ -103,6 +112,73 @@ def max_sim(query: np.ndarray, page: np.ndarray) -> float:
     return float((q @ v.T).max(axis=1).sum())
 
 
+DEVICE_CHOICES = ("auto", "xpu", "cuda", "cpu")
+DTYPE_CHOICES = ("auto", "float32", "float16", "bfloat16")
+
+
+def _device_available(torch, name: str) -> bool:
+    """Can this torch build actually run on ``name``?"""
+    try:
+        if name == "xpu":
+            xpu = getattr(torch, "xpu", None)
+            return bool(xpu is not None and xpu.is_available())
+        if name == "cuda":
+            cuda = getattr(torch, "cuda", None)
+            return bool(cuda is not None and cuda.is_available())
+    except Exception:  # broken driver/runtime must fall back, not crash
+        return False
+    return name == "cpu"
+
+
+def resolve_runtime(torch, device: str = "auto", dtype: str = "auto") -> tuple[str, str]:
+    """Pick the torch device and dtype as ``(device, dtype_name)``.
+
+    Auto prefers XPU, then CUDA, then CPU. The dtype follows the device so a
+    GPU gets bf16/fp16 and CPU keeps fp32. Explicit requests are honoured or
+    refused with an actionable error; they never silently fall back.
+    """
+    wanted_device = str(device or "auto").strip().lower()
+    if wanted_device not in DEVICE_CHOICES:
+        raise VisualError(
+            f"unknown device {device!r}; choose one of {', '.join(DEVICE_CHOICES)}"
+        )
+    if wanted_device == "auto":
+        if _device_available(torch, "xpu"):
+            resolved_device = "xpu"
+        elif _device_available(torch, "cuda"):
+            resolved_device = "cuda"
+        else:
+            resolved_device = "cpu"
+    else:
+        if not _device_available(torch, wanted_device):
+            raise VisualError(
+                f"device {wanted_device!r} was requested but torch "
+                f"{getattr(torch, '__version__', '?')} cannot use it; install "
+                "the matching torch build with scripts/setup-vision.bat or use --device cpu"
+            )
+        resolved_device = wanted_device
+
+    wanted_dtype = str(dtype or "auto").strip().lower()
+    if wanted_dtype == "auto":
+        if resolved_device == "xpu":
+            resolved_dtype = "bfloat16"
+        elif resolved_device == "cuda":
+            try:
+                supports_bf16 = bool(torch.cuda.is_bf16_supported())
+            except Exception:
+                supports_bf16 = False
+            resolved_dtype = "bfloat16" if supports_bf16 else "float16"
+        else:
+            resolved_dtype = "float32"
+    else:
+        if wanted_dtype not in DTYPE_CHOICES[1:]:
+            raise VisualError(
+                f"unknown dtype {dtype!r}; choose one of {', '.join(DTYPE_CHOICES)}"
+            )
+        resolved_dtype = wanted_dtype
+    return resolved_device, resolved_dtype
+
+
 def _as_array(item) -> np.ndarray:
     """A torch tensor or list from the encoder as a float32 patch matrix."""
     if hasattr(item, "detach"):
@@ -118,42 +194,63 @@ def _as_array(item) -> np.ndarray:
 
 
 class ColSmolEmbedder:
-    """The real encoder: CPU torch, fp32, loaded on first use.
+    """The real encoder: torch on auto-selected XPU/CUDA/CPU, loaded on first use.
 
     torch and sentence-transformers are imported here rather than at module
     import so the text pipeline, the tests and an install that never builds the
-    image index do not need the ~2.7 GB of extra packages. FP32 is pinned;
-    measured on this CPU: 11.6-13.3 s for one 120-DPI page with
-    ColSmol-500M (the default).
+    image index do not need the ~2.7 GB of extra packages. ``device="auto"``
+    prefers XPU, then CUDA, then CPU; ``dtype="auto"`` is bf16 on GPU and fp32
+    on CPU. Measured on the development laptop's XPU: 0.46-0.90 s/page for
+    ColSmol-500M against 11.6-13.3 s/page on CPU fp32.
     """
 
-    def __init__(self, model_name: str = DEFAULT_MODEL, *, dtype: str = "float32") -> None:
+    def __init__(
+        self,
+        model_name: str = DEFAULT_MODEL,
+        *,
+        device: str = "auto",
+        dtype: str = "auto",
+    ) -> None:
         self.model_name = model_name
-        self.dtype = dtype
+        self.device = str(device or "auto").strip().lower()
+        self.dtype = str(dtype or "auto").strip().lower()
         self._model = None
 
-    def _load(self):
+    def load(self):
         if self._model is None:
             try:
                 import torch
                 from sentence_transformers import MultiVectorEncoder
             except ImportError as exc:  # pragma: no cover - install-dependent
                 raise VisualError(
-                    "page-image retrieval needs CPU torch and "
+                    "page-image retrieval needs torch and "
                     "sentence-transformers[image]; run scripts/setup-vision.bat once"
                 ) from exc
-            self._model = MultiVectorEncoder(
-                self.model_name,
-                model_kwargs={"dtype": getattr(torch, self.dtype)},
-            )
+            device, dtype = resolve_runtime(torch, self.device, self.dtype)
+            try:
+                model = MultiVectorEncoder(
+                    self.model_name,
+                    device=device,
+                    model_kwargs={"dtype": getattr(torch, dtype)},
+                )
+            except Exception as exc:  # model download/load failure
+                raise VisualError(
+                    f"cannot load {self.model_name!r} on {device} ({dtype}): {exc}"
+                ) from exc
+            self.device = device
+            self.dtype = dtype
+            self._model = model
         return self._model
 
+    def _load(self):
+        return self.load()
+
     def encode_query(self, texts) -> list[np.ndarray]:
-        model = self._load()
+        model = self.load()
         return [_as_array(item) for item in model.encode_query(list(texts))]
 
     def encode_document(self, images) -> list[np.ndarray]:
-        model = self._load()
+        model = self.load()
         return [
             _as_array(item)
             for item in model.encode_document([str(image) for image in images])

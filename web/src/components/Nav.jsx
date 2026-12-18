@@ -19,6 +19,7 @@ export default function Nav({
   uploading,
   theme,
   onTheme,
+  providerLabel = 'LM Studio',
 }) {
   // Keep the scoped document visible: otherwise a scope set from a suggestion
   // can point at a PDF that the four-row list does not show.
@@ -111,7 +112,7 @@ export default function Nav({
         <div className="navcardhead">
           <span className="dot" />
           <span>on-device</span>
-          <span className="navcardtag">LM Studio</span>
+          <span className="navcardtag">{providerLabel}</span>
         </div>
         <strong>
           {documents.length} {documents.length === 1 ? 'document' : 'documents'} indexed

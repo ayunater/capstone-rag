@@ -191,7 +191,7 @@ class EmbedCacheTest(unittest.TestCase):
     def test_a_transient_runner_failure_is_retried(self) -> None:
         calls = {"count": 0}
 
-        def flaky(url, payload, timeout):
+        def flaky(url, payload, timeout, **kwargs):
             calls["count"] += 1
             if calls["count"] < 3:
                 raise embed.EmbedUnavailable("device lost")
@@ -207,7 +207,7 @@ class EmbedCacheTest(unittest.TestCase):
     def test_a_batch_the_server_rejects_is_split_not_retried_forever(self) -> None:
         sizes = []
 
-        def picky(url, payload, timeout):
+        def picky(url, payload, timeout, **kwargs):
             sizes.append(len(payload["input"]))
             if len(payload["input"]) > 1:
                 raise embed.EmbedError("input too large")

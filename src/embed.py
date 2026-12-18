@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-from src import paths, settings
+from src import paths, providers, settings
 from src.llm import LLMError, LLMUnavailable, post_json
 
 # Embedding names these locally: callers and tests already use them, and only
@@ -107,7 +107,13 @@ def chunks_digest(path: str | Path) -> str:
 
 
 def _request_embeddings(
-    url: str, model: str, batch: list[str], timeout: float, *, attempts: int = 3
+    url: str,
+    model: str,
+    batch: list[str],
+    timeout: float,
+    *,
+    attempts: int = 3,
+    provider: str = providers.DEFAULT_PROVIDER,
 ) -> list[list[float]]:
     """One batch, retried on transport errors, split if the server rejects its size.
 
@@ -119,7 +125,9 @@ def _request_embeddings(
     last: EmbedError | None = None
     for attempt in range(attempts):
         try:
-            reply = _post_json(url, {"model": model, "input": batch}, timeout)
+            reply = _post_json(
+                url, {"model": model, "input": batch}, timeout, provider=provider
+            )
             data = reply.get("data")
             if not isinstance(data, list) or len(data) != len(batch):
                 got = len(data) if isinstance(data, list) else type(data)
@@ -152,8 +160,10 @@ def _request_embeddings(
     if len(batch) > 1 and not isinstance(last, EmbedUnavailable):
         middle = len(batch) // 2
         return _request_embeddings(
-            url, model, batch[:middle], timeout, attempts=2
-        ) + _request_embeddings(url, model, batch[middle:], timeout, attempts=2)
+            url, model, batch[:middle], timeout, attempts=2, provider=provider
+        ) + _request_embeddings(
+            url, model, batch[middle:], timeout, attempts=2, provider=provider
+        )
     raise last
 
 
@@ -162,17 +172,20 @@ def embed_texts(
     *,
     model: str | None = None,
     base_url: str | None = None,
+    provider: str | None = None,
     timeout: float | None = None,
     batch_size: int = 128,
     progress=None,
 ) -> np.ndarray:
     """Embed ``texts`` in order, in batches, and return an (N, dim) float32 array.
 
-    ``base_url``, ``model`` and ``timeout`` fall back to ``src.settings`` so the
-    Settings page can move the endpoint without touching this file.
+    ``base_url``, ``provider``, ``model`` and ``timeout`` fall back to
+    ``src.settings`` so the Settings page can move the endpoint without touching
+    this file.
     """
     config = settings.load()
     model = model or config["embed_model"]
+    provider = provider or config.get("provider", providers.DEFAULT_PROVIDER)
     base_url = (base_url or config["base_url"]).rstrip("/")
     timeout = timeout or config["request_timeout"]
     url = f"{base_url}/embeddings"
@@ -184,7 +197,9 @@ def embed_texts(
     vectors: list[list[float]] = []
     for start in range(0, len(texts), batch_size):
         batch = texts[start : start + batch_size]
-        vectors.extend(_request_embeddings(url, model, batch, timeout))
+        vectors.extend(
+            _request_embeddings(url, model, batch, timeout, provider=provider)
+        )
         if progress is not None:
             progress(min(start + len(batch), len(texts)), len(texts))
 

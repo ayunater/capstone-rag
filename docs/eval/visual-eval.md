@@ -6,7 +6,10 @@ retrieval only, with the same expected-page rule as `src/evaluate.py`. Raw resul
 `docs/eval/visual-eval.json` (`python scripts/eval_visual.py --out docs/eval/visual-eval.json`).
 
 **Status update (16 Dec):** the default model was switched to ColSmol-500M (`src/visual.py`),
-the 256M index was cleared, and the full 500M index build restarted. The numbers below are the
+the 256M index was cleared, and the full 500M index build restarted. The rebuilt index now runs
+on the Intel Arc XPU path (`torch 2.16.0+xpu`, bf16, batch 2, ~0.90 s/page measured vs CPU's
+15.9–17.4 s/page on OSTEP; XPU/CPU vector cosine >= 0.99955, MaxSim diff <= 0.0225), so a
+1,712-page corpus takes roughly 30–40 minutes instead of ~6 hours. The numbers below are the
 recorded 256M partial-corpus run; no 500M score has been measured yet.
 
 **This is a partial-corpus result, not the final 24-question Phase 2 score.** The index holds

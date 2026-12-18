@@ -1,19 +1,23 @@
-"""One place that talks to the local LM Studio server.
+"""One OpenAI-compatible client for local model servers.
 
-LM Studio serves an OpenAI-compatible API, so this module speaks that shape and
-nothing else: ``GET /v1/models``, ``POST /v1/embeddings`` and
-``POST /v1/chat/completions``. Embedding and answering both need the base URL
+LM Studio is the default route, with optional Ollama, OpenVINO Model Server and
+generic OpenAI-compatible routes (see ``src/providers.py``). Each exposes the
+same shape: ``GET <base>/models``, ``POST <base>/embeddings`` and
+``POST <base>/chat/completions``. Embedding and answering both need the base URL
 from settings, a timeout, and an error a human can act on. Keeping that in one
-module stops the two paths from drifting and gives the UI one thing to check.
+module stops the routes from drifting and gives the UI one thing to check.
 
-The server runs on this machine. "Unavailable" therefore usually means LM Studio
-is closed, its local server is stopped, or the selected model is not loaded yet,
-not a network outage. The error text says which of those to check.
+The server runs on this machine. "Unavailable" therefore usually means the
+server is closed, its local API is stopped, or the selected model is not loaded
+yet, not a network outage. The error text names the configured route and what
+to check.
 
-LM Studio's chat template can keep a reasoning model thinking before it writes a
-single answer token. We ask for ``reasoning_effort: "none"`` by default because a
-grounded answer needs the sources, not the trace, and thinking costs seconds on
-every question. ``think=True`` leaves the provider's default in place.
+A reasoning model can keep thinking before it writes a single answer token. On
+routes that support it (LM Studio and Ollama) we ask for
+``reasoning_effort: "none"`` by default because a grounded answer needs the
+sources, not the trace, and thinking costs seconds on every question.
+``think=True`` leaves the provider's default in place. Generic/OVMS routes omit
+the field so a strict server does not reject an unknown option.
 """
 
 from __future__ import annotations
@@ -21,6 +25,8 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+
+from src import providers
 
 
 class LLMError(Exception):
@@ -39,15 +45,19 @@ def looks_transient(detail: str) -> bool:
     )
 
 
-def _unreachable(base_url: str, reason: object) -> LLMUnavailable:
+def _unreachable(
+    base_url: str, reason: object, provider: str = providers.DEFAULT_PROVIDER
+) -> LLMUnavailable:
     if isinstance(reason, TimeoutError):
-        return _timed_out(base_url, 0)
+        return _timed_out(base_url, 0, provider)
     return LLMUnavailable(
-        f"cannot reach LM Studio at {base_url} ({reason})."
+        f"cannot reach {providers.label(provider)} at {base_url} ({reason})."
     )
 
 
-def _timed_out(url: str, timeout: float) -> LLMUnavailable:
+def _timed_out(
+    url: str, timeout: float, provider: str = providers.DEFAULT_PROVIDER
+) -> LLMUnavailable:
     """A read that ran past the setting, said in the words of the setting.
 
     socket timeouts surface either raw or wrapped in ``URLError``; the UI shows
@@ -55,13 +65,15 @@ def _timed_out(url: str, timeout: float) -> LLMUnavailable:
     """
     seconds = f" within {timeout:g} s" if timeout else ""
     return LLMUnavailable(
-        f"LM Studio did not finish{seconds} ({url}). "
+        f"{providers.label(provider)} did not finish{seconds} ({url}). "
         "The model may still be loading, or the machine is busy; "
         "raise Request timeout on the Settings page and try again."
     )
 
 
-def get_json(url: str, timeout: float = 3.0) -> dict:
+def get_json(
+    url: str, timeout: float = 3.0, provider: str = providers.DEFAULT_PROVIDER
+) -> dict:
     """GET one JSON object, with the same error shape as the POST path."""
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -70,16 +82,21 @@ def get_json(url: str, timeout: float = 3.0) -> dict:
         detail = exc.read().decode("utf-8", "replace").strip()
         raise LLMError(f"{url} returned HTTP {exc.code}: {detail[:300]}") from exc
     except urllib.error.URLError as exc:
-        raise _unreachable(url, exc.reason) from exc
+        raise _unreachable(url, exc.reason, provider) from exc
     except TimeoutError as exc:
-        raise _timed_out(url, timeout) from exc
+        raise _timed_out(url, timeout, provider) from exc
     try:
         return json.loads(body or b"{}")
     except json.JSONDecodeError as exc:
         raise LLMError(f"{url} returned something that is not JSON: {exc}") from exc
 
 
-def post_json(url: str, payload: dict, timeout: float) -> dict:
+def post_json(
+    url: str,
+    payload: dict,
+    timeout: float,
+    provider: str = providers.DEFAULT_PROVIDER,
+) -> dict:
     body = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
         url,
@@ -97,21 +114,27 @@ def post_json(url: str, payload: dict, timeout: float) -> dict:
             raise LLMUnavailable(message) from exc
         raise LLMError(message) from exc
     except urllib.error.URLError as exc:
-        raise _unreachable(url, exc.reason) from exc
+        raise _unreachable(url, exc.reason, provider) from exc
     except TimeoutError as exc:
-        raise _timed_out(url, timeout) from exc
+        raise _timed_out(url, timeout, provider) from exc
     except json.JSONDecodeError as exc:
         raise LLMError(f"{url} returned something that is not JSON: {exc}") from exc
 
 
-def list_models(base_url: str, timeout: float = 3.0) -> list[str]:
-    """The model ids LM Studio has downloaded, for the Test and setup checks.
+def list_models(
+    base_url: str, timeout: float = 3.0, provider: str = providers.DEFAULT_PROVIDER
+) -> list[str]:
+    """The model ids the server exposes, for the Test and setup checks.
+
+    OpenAI-compatible routes answer ``GET <base>/models`` with ``data`` entries
+    carrying an ``id`` (or occasionally ``model``). Both LM Studio, Ollama's
+    ``/v1`` API and OVMS' ``/v3`` API use that envelope.
 
     A missing server or a non-JSON reply becomes an ``LLMError`` with the same
     human-readable style as the chat path, so the UI has one error shape.
     """
     url = f"{base_url.rstrip('/')}/models"
-    payload = get_json(url, timeout=timeout)
+    payload = get_json(url, timeout=timeout, provider=provider)
     items = payload.get("data", []) if isinstance(payload, dict) else payload
     names = []
     for item in items if isinstance(items, list) else []:
@@ -129,16 +152,17 @@ def _payload(
     stream: bool,
     options: dict | None,
     think: bool,
+    provider: str = providers.DEFAULT_PROVIDER,
 ) -> dict:
-    # LM Studio takes temperature and output length at the top level, not in an
-    # Ollama-style ``options`` bag. ``num_ctx`` is a model-load setting there, so
-    # it is deliberately not forwarded per request.
+    # OpenAI-compatible chat accepts temperature and output length at the top
+    # level, not in an Ollama-style ``options`` bag. ``num_ctx`` is a model-load
+    # setting there, so it is deliberately not forwarded per request.
     payload: dict = {
         "model": model,
         "messages": messages,
         "stream": stream,
     }
-    if not think:
+    if not think and providers.supports_reasoning_effort(provider):
         payload["reasoning_effort"] = "none"
     if options:
         if "temperature" in options:
@@ -156,12 +180,21 @@ def chat(
     timeout: float,
     options: dict | None = None,
     think: bool = False,
+    provider: str = providers.DEFAULT_PROVIDER,
 ) -> str:
     """One non-streaming chat completion; returns the reply text only."""
     reply = post_json(
         f"{base_url.rstrip('/')}/chat/completions",
-        _payload(messages, model=model, stream=False, options=options, think=think),
+        _payload(
+            messages,
+            model=model,
+            stream=False,
+            options=options,
+            think=think,
+            provider=provider,
+        ),
         timeout,
+        provider=provider,
     )
     choices = reply.get("choices")
     message = choices[0].get("message") if isinstance(choices, list) and choices else None
@@ -179,6 +212,7 @@ def chat_stream(
     timeout: float,
     options: dict | None = None,
     think: bool = False,
+    provider: str = providers.DEFAULT_PROVIDER,
 ):
     """Yield reply text as it arrives, one piece at a time.
 
@@ -194,7 +228,14 @@ def chat_stream(
     request = urllib.request.Request(
         url,
         data=json.dumps(
-            _payload(messages, model=model, stream=True, options=options, think=think)
+            _payload(
+                messages,
+                model=model,
+                stream=True,
+                options=options,
+                think=think,
+                provider=provider,
+            )
         ).encode("utf-8"),
         headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
         method="POST",
@@ -234,6 +275,6 @@ def chat_stream(
             raise LLMUnavailable(message) from exc
         raise LLMError(message) from exc
     except urllib.error.URLError as exc:
-        raise _unreachable(url, exc.reason) from exc
+        raise _unreachable(url, exc.reason, provider) from exc
     except TimeoutError as exc:
-        raise _timed_out(url, timeout) from exc
+        raise _timed_out(url, timeout, provider) from exc

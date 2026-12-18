@@ -2,12 +2,41 @@ import { useEffect, useState } from 'react'
 import { fetchSettings, openLogs, saveSettings, testModels } from '../api'
 import { Icon } from './Icons'
 
-// Only these keys can be changed from the window. The embedding model is fixed
-// once vectors exist; changing it means re-embedding the corpus from the CLI.
-const EDITABLE = ['answer_model', 'top_k', 'hybrid', 'base_url', 'request_timeout']
+// Every model-route key can be changed from the window. Changing the embedding
+// model is safe but explicit: search refuses vectors built with another model
+// until `python -m src.embed --build --force` rebuilds the text index.
+const EDITABLE = [
+  'provider',
+  'answer_model',
+  'embed_model',
+  'top_k',
+  'hybrid',
+  'base_url',
+  'request_timeout',
+]
+
+const FALLBACK_PROVIDER = {
+  id: 'lmstudio',
+  label: 'LM Studio',
+  base_url: 'http://127.0.0.1:1234/v1',
+  embed_model: 'text-embedding-nomic-embed-text-v1.5',
+  answer_model: 'qwen3.5-4b',
+  section_hint: 'the local server both models use',
+  test_title: 'Ask the local server which models are available',
+  test_label: 'Test server',
+  answer_hint: 'Use the model id from the server.',
+  embed_hint: 'The saved vectors record the embedding model name; rebuild after changing it.',
+  base_url_hint: 'Base URL of the local OpenAI-compatible server.',
+  note: 'All model calls go to the local OpenAI-compatible server.',
+}
 
 function pick(values) {
   return Object.fromEntries(EDITABLE.map((key) => [key, values[key]]))
+}
+
+function providerInfo(data, id) {
+  const list = data?.providers || []
+  return list.find((item) => item.id === id) || list[0] || FALLBACK_PROVIDER
 }
 
 export default function Settings() {
@@ -64,12 +93,41 @@ export default function Settings() {
     )
   }
 
+  const info = providerInfo(data, form.provider)
+
   const changed = Object.fromEntries(
     EDITABLE.filter((key) => form[key] !== data.values[key]).map((key) => [key, form[key]]),
   )
   const dirty = Object.keys(changed).length > 0
 
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+
+  const updateProvider = (id) => {
+    setTest(null)
+    setForm((current) => {
+      const previous = providerInfo(data, current.provider)
+      const next = providerInfo(data, id)
+      const merged = { ...current, provider: id }
+      // Move the defaults along when switching routes, but never overwrite a
+      // custom base URL or model id the user typed.
+      if (next.base_url && (!current.base_url || current.base_url === previous.base_url)) {
+        merged.base_url = next.base_url
+      }
+      if (
+        next.answer_model &&
+        (!current.answer_model || current.answer_model === previous.answer_model)
+      ) {
+        merged.answer_model = next.answer_model
+      }
+      if (
+        next.embed_model &&
+        (!current.embed_model || current.embed_model === previous.embed_model)
+      ) {
+        merged.embed_model = next.embed_model
+      }
+      return merged
+    })
+  }
 
   const save = async (event) => {
     event.preventDefault()
@@ -81,7 +139,12 @@ export default function Settings() {
       const next = await saveSettings(changed)
       setData(next)
       setForm(pick(next.values))
-      setNote('Saved. Changes apply to the next question; no restart is needed.')
+      setTest(null)
+      setNote(
+        changed.embed_model !== undefined
+          ? 'Saved. Rebuild the text index with `python -m src.embed --build --force` before asking questions with the new embedding model.'
+          : 'Saved. Changes apply to the next question; no restart is needed.',
+      )
     } catch (failure) {
       setError(String(failure.message || failure))
     } finally {
@@ -119,9 +182,9 @@ export default function Settings() {
         <div>
           <h1>Settings</h1>
           <p>
-            The answer model, retrieval depth and LM Studio address. Everything runs on this machine;
-            nothing is sent to a cloud API. Saved values live in settings.json and are read again
-            for every question.
+            The answer model, retrieval depth and local model route. Everything runs through a
+            server on this machine; nothing is sent to a cloud API. Saved values live in
+            settings.json and are read again for every question.
           </p>
         </div>
         <button
@@ -129,16 +192,16 @@ export default function Settings() {
           className="primary"
           onClick={runTest}
           disabled={testing}
-          title="Ask LM Studio which models are available"
+          title={info.test_title}
         >
           {testing ? <span className="spinner light" /> : <Icon name="settings" size={16} />}
-          {testing ? 'Testing…' : 'Test LM Studio'}
+          {testing ? 'Testing…' : info.test_label}
         </button>
       </header>
 
       {error && (
         <div className="uploaderror">
-          <strong>That change did not stick.</strong>
+          <strong>That request did not finish.</strong>
           <span>{error}</span>
         </div>
       )}
@@ -160,6 +223,24 @@ export default function Settings() {
       <form className="settingsform" onSubmit={save}>
         <section className="docsection">
           <div className="docsectionhead">
+            <h2>Model route</h2>
+            <span>local OpenAI-compatible server</span>
+          </div>
+          <label className="field">
+            <span>Provider</span>
+            <select value={form.provider} onChange={(event) => updateProvider(event.target.value)}>
+              {(data.providers || []).map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.label}
+                </option>
+              ))}
+            </select>
+            <small>{info.note}</small>
+          </label>
+        </section>
+
+        <section className="docsection">
+          <div className="docsectionhead">
             <h2>Answer model</h2>
             <span>used for the reply only</span>
           </div>
@@ -171,7 +252,7 @@ export default function Settings() {
               onChange={(event) => update('answer_model', event.target.value)}
               spellCheck={false}
             />
-            <small>The installed default is qwen3.5-4b. The id must match the model list in LM Studio, and a different model must be downloaded first.</small>
+            <small>{info.answer_hint}</small>
           </label>
         </section>
 
@@ -219,8 +300,8 @@ export default function Settings() {
 
         <section className="docsection">
           <div className="docsectionhead">
-            <h2>LM Studio</h2>
-            <span>the local server both models use</span>
+            <h2>{info.label}</h2>
+            <span>{info.section_hint}</span>
           </div>
           <label className="field">
             <span>Base URL</span>
@@ -230,13 +311,18 @@ export default function Settings() {
               onChange={(event) => update('base_url', event.target.value)}
               spellCheck={false}
             />
-            <small>Default http://127.0.0.1:1234/v1. Start the server from Developer -&gt; Local Server. Changing this does not copy any model.</small>
+            <small>{info.base_url_hint}</small>
           </label>
           <label className="field">
-            <span>Embedding model (read-only)</span>
-            <input type="text" value={data.values.embed_model} readOnly />
+            <span>Embedding model</span>
+            <input
+              type="text"
+              value={form.embed_model}
+              onChange={(event) => update('embed_model', event.target.value)}
+              spellCheck={false}
+            />
             <small>
-              Fixed once vectors exist. To change it, rebuild with{' '}
+              {info.embed_hint} To change it safely, rebuild with{' '}
               <code>python -m src.embed --build --force</code>.
             </small>
           </label>

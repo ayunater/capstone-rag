@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -26,6 +27,7 @@ from src.visual import (
     build_document,
     main,
     max_sim,
+    resolve_runtime,
     visual_pages,
 )
 from tests.helpers import make_pdf
@@ -435,6 +437,8 @@ class ColSmolEmbedderTest(unittest.TestCase):
     def test_constructing_does_not_load_torch(self) -> None:
         embedder = ColSmolEmbedder("vidore/colSmol-500M")
         self.assertEqual(embedder.model_name, "vidore/colSmol-500M")
+        self.assertEqual(embedder.device, "auto")
+        self.assertEqual(embedder.dtype, "auto")
         self.assertIsNone(embedder._model)
 
     def test_missing_dependency_becomes_a_setup_hint(self) -> None:
@@ -445,6 +449,90 @@ class ColSmolEmbedderTest(unittest.TestCase):
             with self.assertRaises(VisualError) as caught:
                 embedder.encode_query(["x"])
         self.assertIn("setup-vision.bat", str(caught.exception))
+
+    def test_load_passes_the_selected_device_and_bf16_to_the_encoder(self) -> None:
+        seen = {}
+
+        class FakeEncoder:
+            def __init__(self, name, *, device=None, model_kwargs=None):
+                seen.update(name=name, device=device, model_kwargs=model_kwargs)
+
+            def encode_query(self, texts):
+                return [np.ones((2, 4), dtype=np.float32)]
+
+        fake_torch = make_fake_torch(xpu=True)
+        fake_st = SimpleNamespace(MultiVectorEncoder=FakeEncoder)
+        embedder = ColSmolEmbedder("vidore/colSmol-500M")
+        with mock.patch.dict(
+            sys.modules, {"torch": fake_torch, "sentence_transformers": fake_st}
+        ):
+            vectors = embedder.encode_query(["question"])
+
+        self.assertEqual(seen["name"], "vidore/colSmol-500M")
+        self.assertEqual(seen["device"], "xpu")
+        self.assertEqual(seen["model_kwargs"], {"dtype": "bfloat16"})
+        self.assertEqual(embedder.device, "xpu")
+        self.assertEqual(embedder.dtype, "bfloat16")
+        self.assertEqual(vectors[0].shape, (2, 4))
+
+
+def make_fake_torch(*, xpu=False, cuda=False, bf16=True, version="test"):
+    class Xpu:
+        @staticmethod
+        def is_available():
+            return xpu
+
+    class Cuda:
+        @staticmethod
+        def is_available():
+            return cuda
+
+        @staticmethod
+        def is_bf16_supported():
+            return bf16
+
+    return SimpleNamespace(
+        xpu=Xpu,
+        cuda=Cuda,
+        __version__=version,
+        float32="float32",
+        float16="float16",
+        bfloat16="bfloat16",
+    )
+
+
+class RuntimeSelectionTest(unittest.TestCase):
+    def test_auto_prefers_xpu_then_cuda_then_cpu(self) -> None:
+        self.assertEqual(
+            resolve_runtime(make_fake_torch(xpu=True, cuda=True)), ("xpu", "bfloat16")
+        )
+        self.assertEqual(
+            resolve_runtime(make_fake_torch(cuda=True, bf16=True)),
+            ("cuda", "bfloat16"),
+        )
+        self.assertEqual(
+            resolve_runtime(make_fake_torch(cuda=True, bf16=False)),
+            ("cuda", "float16"),
+        )
+        self.assertEqual(resolve_runtime(make_fake_torch()), ("cpu", "float32"))
+
+    def test_explicit_cpu_and_dtype_are_honoured(self) -> None:
+        runtime = resolve_runtime(make_fake_torch(xpu=True), "cpu", "float32")
+        self.assertEqual(runtime, ("cpu", "float32"))
+        runtime = resolve_runtime(make_fake_torch(xpu=True), "xpu", "float16")
+        self.assertEqual(runtime, ("xpu", "float16"))
+
+    def test_an_unavailable_explicit_device_is_refused_not_silently_downgraded(self) -> None:
+        with self.assertRaises(VisualError) as caught:
+            resolve_runtime(make_fake_torch(xpu=False), "xpu")
+        self.assertIn("xpu", str(caught.exception))
+        self.assertIn("setup-vision.bat", str(caught.exception))
+
+    def test_unknown_device_or_dtype_is_refused(self) -> None:
+        with self.assertRaises(VisualError):
+            resolve_runtime(make_fake_torch(), "metal")
+        with self.assertRaises(VisualError):
+            resolve_runtime(make_fake_torch(), "cpu", "int8")
 
 
 if __name__ == "__main__":

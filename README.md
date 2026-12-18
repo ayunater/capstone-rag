@@ -18,11 +18,11 @@ a document has none.
 | Piece | Choice |
 | --- | --- |
 | PDF parsing | PyMuPDF 2.2 (includes layout/table helpers via `pymupdf_layout`) |
-| Embeddings | `text-embedding-nomic-embed-text-v1.5` through LM Studio's OpenAI-compatible API, 768 dimensions |
+| Embeddings | 768-dim vectors through a local OpenAI-compatible route (default LM Studio, `text-embedding-nomic-embed-text-v1.5`); optional Ollama, OpenVINO Model Server or custom OpenAI-compatible routes in Settings |
 | Vectors | NumPy arrays in `index/vectors/*.npz` |
 | Search | cosine similarity over one NumPy matrix; no vector database |
 | Settings | `settings.json` in the per-user app-data folder, overridden by environment variables for development |
-| Answer model | `qwen3.5-4b` through the same local LM Studio server; an API endpoint is a possible override, not a requirement |
+| Answer model | `qwen3.5-4b` through the same local route (LM Studio default, optional Ollama/OpenVINO/OpenAI-compatible servers) |
 | UI | React 19 + Vite 8 in a pywebview window (Edge WebView2); CSS owns the layout, Python serves the API |
 
 ## Setup
@@ -43,8 +43,8 @@ npm run build
 Python 3.14 is confirmed working: PyMuPDF 2.2 and its dependencies have `cp314` wheels.
 Node is needed only to build the front end; the packaged app runs on Python plus WebView2.
 
-**Models.** LM Studio must be running with its local server started (Developer ? Local Server,
-usually port 1234), and both models downloaded:
+**Models.** The default route is LM Studio, running with its local server started (Developer →
+Local Server, usually port 1234), with both models downloaded:
 
 - `text-embedding-nomic-embed-text-v1.5` for embeddings
 - `qwen3.5-4b` for answers
@@ -53,9 +53,16 @@ LM Studio's OpenAI-compatible API answers on `http://127.0.0.1:1234/v1`; the set
 base URL. There is no `pull` command to copy: the models are downloaded and loaded in LM Studio's
 own interface. The window checks this on launch with `GET /api/setup` and, if the server is down
 or a model is missing, shows a banner naming the missing model and a **Check again** button. The
-index and the PDFs still open without LM Studio; only the question and answer calls need it. A
-custom base URL or model id is set on the Settings page or through the environment variables
-below.
+index and the PDFs still open without a model server; only the question and answer calls need it.
+
+**Optional model routes.** Settings → Model route also supports **Ollama** (`/v1`, default
+`http://127.0.0.1:11434/v1`), **OpenVINO Model Server** (`/v3`, default
+`http://127.0.0.1:8000/v3`) and any custom OpenAI-compatible server. Model ids and the base URL
+are editable, with route-specific setup hints; the Test button calls that route's `/models`.
+Switching routes does not copy models. The saved text vectors record their embedding model name,
+and search refuses to query vectors built with a different model until you rebuild with
+`python -m src.embed --build --force`. You can also set a custom route through the environment
+variables below.
 
 **Desktop window.** `python -m src.desktop` serves `web/dist` on `127.0.0.1:48732` and opens it
 in a native pywebview window. `python -m src.server` alone serves the same build in a normal
@@ -277,7 +284,7 @@ the form even when the file manager cannot be opened.
 python -m unittest discover -s tests -v
 ```
 
-256 tests, about half a minute. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
+274 tests, about half a minute. Standard library only; the API tests bind an ephemeral loopback port, so they need no display and no pytest. They build their own PDFs, so the git-ignored corpus is not needed. The React window is checked in a browser instead of unittest (`web/scripts/shot.mjs` and `pane-check.mjs`, below):
 
 | File | Covers |
 | --- | --- |
@@ -288,16 +295,18 @@ python -m unittest discover -s tests -v
 | `tests/test_embed.py` | cache hit on second run, model change rebuilds, chunk change rebuilds, prefix change rebuilds, force rebuild, corrupt vector file, atomic write, retry then batch split, prefix helpers only for nomic, document prefix applied to chunks, legacy `.npz` reads as empty prefix |
 | `tests/test_search.py` | cosine ranking, query normalisation, k larger than the index, records joined by chunk id not file order, missing chunk file, zero query, query prefix for nomic only, an index without the document prefix refused, page expansion dedupes by page and keeps the best chunk's score and provenance, `--doc` scoping and its unknown-document message, hybrid ranking: cosine winner not automatically first, `hybrid=False` reproduces the old order, the repeated-term gate, one hit per page, scoped hybrid search, all-pages fallback |
 | `tests/test_lexical.py` | tokenizer keeps `gpio4`/`0x40014000` and drops stop and instruction words, minimal stemmer plus the words it must not merge, per-page aggregation, BM25 ordering and qtf cap, gate fires only on a repeated content word and never empties the result set |
-| `tests/test_llm.py` | a socket timeout in the model list, a chat read or a stalled stream becomes LLMUnavailable naming the seconds and the Settings field; OpenAI `/models` ids, chat payload with thinking off, `think=True` leaving the provider default, empty reply as an error, SSE pieces with reasoning ignored, a 400 not retried and a 500 marked unavailable, a missing server naming LM Studio |
+| `tests/test_llm.py` | a socket timeout in the model list, a chat read or a stalled stream becomes LLMUnavailable naming the seconds and the Settings field; OpenAI `/models` ids, chat payload with thinking off, `think=True` leaving the provider default, empty reply as an error, SSE pieces with reasoning ignored, a 400 not retried and a 500 marked unavailable, a missing server naming LM Studio or the selected provider, reasoning flag sent only to LM Studio/Ollama and omitted for OVMS/custom routes |
 | `tests/test_answer.py` | prompt numbering and page labels, human titles replacing document ids with a fallback, citation-to-page mapping, out-of-range markers dropped, cited sources flagged, refusal boundary (a quoted phrase is not a refusal), no sources means no model call, model failure surfaced, per-page truncation and centring on the matching chunk, whole-page expansion before prompting, `top_k` in normal mode and six in detailed mode, history block ordering and citation stripping, document scope and retrieval query forwarded, streamed pieces forwarded and reassembled, empty stream is an error |
 | `tests/test_chat.py` | follow-up expansion only after a turn, new questions untouched, turns stored as typed, history keeps the last three, scope and history forwarded |
 | `tests/test_library.py` | add writes chunks and a registry entry, same bytes are idempotent, duplicate document ids refused, no-text PDF refused with a reason, missing file, remove deletes only imported documents, corrupt registry is an error, a cancelled embedding leaves no chunk file or registry entry |
 | `tests/test_corpus.py` | blank pages named, a fully scanned PDF yields no chunks, build skips writing and says why, manifest titles map to document ids, a missing manifest falls back to ids |
 | `tests/test_evaluate.py` | sheet parsing and validation (duplicate id, unknown tag, refusal with a page, answerable without one), first-expected-page rank and MRR, citation counting from markers rather than retrieved pages, per-tag hit/refusal maths, retrieval-only and `--answers` paths against patched search/answer |
 | `tests/test_pageimage.py` | PNG signature and size, cache hit on the second call, page and DPI get separate files, a half-written image is redrawn, editing the PDF changes the key, sorting and de-duplicating, out-of-range and non-PDF refusals, DPI bounds, cited pages grouped by document, unknown document reported |
-| `tests/test_visual.py` | MaxSim maths, resumable and forced page builds, changed-PDF and wrong-model guards, page-image ranking order, page-text joining with an unindexed page kept, doc scope, CLI, missing-dependency message; fake embedder, no torch |
+| `tests/test_visual.py` | MaxSim maths, XPU/CUDA/CPU inference checks, explicit device/dtype, optimiser fallback, warning filters, resumable and forced page builds with runtime reporting, changed-PDF and wrong-model guards, page-image ranking order, batched builds, confirm stop, CLI, missing-dependency message; fake embedder, no torch |
+| `tests/test_search.py` extra coverage | vector files mixed across embedding models are refused, and a query model that differs from the saved vectors is refused before any embedding call |
+| `tests/test_vision_setup.py` | `detect_vision_torch.py` selects XPU for an Intel Arc + driver >= 32.0.101.9033, CUDA for NVIDIA, CPU otherwise and on explicit override; `setup-vision.bat` names the right wheels for each plan |
 | `tests/test_packaging.py` | the single `VERSION` source read by server and installer; the PyInstaller payload drops `bundle: false` PDFs and their chunks/vectors, and the real manifest keeps OSTEP out of the bundle |
-| `tests/test_server.py` | health, documents and suggestions (cards for documents absent from the index are skipped); a closed reader stops the stream (ClientGone) instead of faking an error event; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF, indexes that copy in a background thread with polled progress, refuses a second job while one runs (409), cancel stops between batches and removes the saved copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range validation, the embedding model refused; the LM Studio test reports installed, missing and unreachable; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
+| `tests/test_server.py` | health, documents and suggestions (cards for documents absent from the index are skipped); a closed reader stops the stream (ClientGone) instead of faking an error event; NDJSON order (pieces, answer, page) and payload; follow-up reuses the session and updates scope; empty question and bad JSON; page PNG bytes, 404 for an unknown document, a smaller `dpi=40` thumbnail and a non-numeric DPI refused; static index served and `../` traversal refused; upload saves the PDF, indexes that copy in a background thread with polled progress, refuses a second job while one runs (409), cancel stops between batches and removes the saved copy, never overwrites a same-named file, refuses a non-PDF, removes a failed copy, caps the body at 96 MB, and marks bundled documents as `demo`; settings read/write, key/type/range/provider validation, provider and embedding-model edits saved, route-specific setup hints for Ollama, the model test reports installed, missing and unreachable per provider; the log-folder endpoint; `GET /api/setup` with no token, reachable and unreachable; a client hangup is swallowed while a real handler error is logged |
 
 ## What is verified (and what is not)
 
@@ -314,7 +323,7 @@ python -m unittest discover -s tests -v
 | Packaging and licences | OSTEP terms read from the official preface (free PDF, copyrighted, link rather than copy), so the four chapters are marked `bundle: false` and excluded from the PyInstaller payload by `src/packaging.py` unit tests; `scripts/fetch_ostep.py` downloaded all four chapters from the official URLs; `LICENSE` (MIT) and `THIRD_PARTY.md` added; `installer.iss` and `src/server.py` read one `VERSION` file (`0.2`); a fresh Python 3.14 venv installed `requirements.txt`, passed the full unit suite, and its `pip freeze` refreshed `requirements.lock.txt`; `scripts/make_source_zip.py` produced a clean source zip with no build, cache or local PDF files; README has no personal path and `.env.example` exists | the installer was not rebuilt after the rename or after the OSTEP/bundle changes, so the packaged payload is checked by unit tests only; the author reports the existing installer installs successfully on the college system and installs most Python packages, but no clean Windows VM check has been done (item 5.2); the source zip was checked for forbidden entries but not unzipped and installed on another machine |
 | Own PDF | a 3-page PDF added, asked with `--doc`, and removed; duplicate-id and no-text refusals; two PDFs uploaded through the window, embedded, listed under **Your PDFs**, asked with `--doc` and rendered back from `index/uploads`; the Documents page's remove button deleted an upload and left the demo library intact; a 120-page synthetic PDF showed polled upload progress and a Cancel that left no row or saved copy, then a small PDF was added and removed through the window | a real 500-page PDF's indexing time; password-protected files; the same filename with different bytes; removing a demo PDF (refused) |
 | Page images | `ostep-cpu-intro` p6 rendered at 120 DPI to a 720×1080 PNG in 0.7 s, second call cached; the vector Figure 4.2 is visible; `--images` on a real answer rendered all five cited pages; the window showed source [1]'s page in its pane and opened it enlarged; source rows request a separate 40 DPI thumbnail | scrolling a long source list; DPI and memory on very large pages; a page deleted from under the cache |
-| Page-image retrieval | ColSmol-500M fp32 CPU (default; 256M also downloaded), MaxSim over rendered pages; 500M full build restarted 16 Dec (~12 s/page); a 256M run indexed the four OSTEP chapters (59 pages) and scored 11/24 questions, 13 skipped: Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, figure q09 rank 1 (`docs/eval/visual-eval.md`); query encode 0.14 s; unit tests use a fake embedder (`tests/test_visual.py`) | the full 500M index and 24-question Phase 2 score; a blind tagger; OCR is out of scope |
+| Page-image retrieval | ColSmol-500M auto-selects Intel XPU (bf16) then CUDA (implemented, not measured on NVIDIA) then CPU (fp32); measured on the Arc 140V at ~0.90 s/page XPU vs 15.9–17.4 s/page CPU OSTEP (~19.7 s/page liec), batch 2; 256M run on the OSTEP subset (59 pages) scored 11 questions: Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, figure q09 rank 1 (`docs/eval/visual-eval.md`); 500M full index building on XPU | the completed 500M full-corpus index and 24-question Phase 2 score; NVIDIA CUDA has not been measured here; a blind tagger; OCR is out of scope |
 | CI | `.github/workflows/ci.yml` runs `python -m unittest discover -s tests` and `npm run build` on Windows | the first GitHub run has not been observed from this machine |
 
 The last column is the point: the report's limitations section can cite this table, and anything not run is marked as not run.
@@ -734,14 +743,16 @@ was run on a synthetic 120-page PDF (360 chunks), not a real 500-page file.
 **Scope and reset.** The select in the composer writes `session.doc_id` at ask time, the same
 switch as `--doc`. Clear starts a new session and returns to the greeting. Enter sends.
 
-**Settings.** A real page now, not a placeholder. It edits the answer model, `top_k` (1-10,
-default 5), hybrid ranking, the LM Studio base URL and the request timeout, and shows the embedding
-model as read-only because changing it would leave every saved vector generated by the old model.
-**Test LM Studio** asks `/v1/models` and reports the available and missing model ids, with a hint
-to load the missing model; a stopped server is shown as a message, not a crash.
-The page also shows which keys an environment variable currently overrides, so a saved value
-that cannot take effect says so. `POST /api/settings` validates keys, types and ranges, refuses
-the embedding model, saves atomically, and applies to the next question without a restart.
+**Settings.** It edits the model route (LM Studio, Ollama, OpenVINO Model Server or a custom
+OpenAI-compatible server), the answer model, the embedding model, `top_k` (1-10, default 5),
+hybrid ranking, the base URL and the request timeout. Changing the embedding model is allowed but
+explicit: the text vectors store the old model name and search refuses a mismatched query model
+until `python -m src.embed --build --force` rebuilds them. The **Test** button calls
+`<base_url>/models` on the selected route and reports the available and missing model ids, with a
+route-specific hint to start the server or load the missing model; a stopped server is shown as a
+message, not a crash. The page also shows which keys an environment variable currently overrides,
+so a saved value that cannot take effect says so. `POST /api/settings` validates keys, types,
+ranges and provider ids, saves atomically, and applies to the next question without a restart.
 
 **History.** Every answer is saved in this browser's `localStorage` as a conversation: the
 question, the answer text, the model name and the source metadata (marker, document, page,
@@ -802,7 +813,11 @@ the icon is a glowing lime tile with code brackets, a pixel P and a magnifier. T
 message that names the Request timeout setting, and manifest titles in the prompt. Uploads now
 run as a background job with a polled percentage and a Cancel button that stops between batches
 and leaves nothing behind. The fixed 24-answer set was hand-scored on the LM Studio 4B build:
-20 correct, 4 partly, 0 wrong (`docs/eval/hand-score-31-dec.md`).
+20 correct, 4 partly, 0 wrong (`docs/eval/hand-score-31-dec.md`). The Settings page now edits the
+provider route too (LM Studio default, optional Ollama, OpenVINO Model Server or generic
+OpenAI-compatible) and the embedding model; search refuses vectors built with a different model
+until `python -m src.embed --build --force` rebuilds them, so a route change cannot silently
+corrupt retrieval.
 
 **Target and remaining work (16 Dec revision).** The author estimated the project is 70–80%
 complete and set **31 Dec 2026 as the planned final date** - a self-set target, not a deadline
@@ -820,21 +835,30 @@ hand-score benchmark. January (1–15 Jan) is report writing and submission only
 presentation preparation follows in Feb–Mar.
 
 **Page-image retrieval (ColSmol), the final feature.** A cited page still renders to the pane;
-the second stage encodes rendered pages with ColSmol-500M by default (CPU torch, fp32; 256M
-is also in the setup script) into ~1,135 patch vectors of 128 dims and ranks pages by MaxSim
-(`src/visual.py`). `scripts/setup-vision.bat` installs CPU torch,
-`sentence-transformers[image]` and `peft` (the checkpoints are LoRA adapters) and prefetches
-the weights; `scripts/smoke_vision.py` checks one real page encodes. The index is offline and
-resumable, one file per page (`scripts/build_visual_index.py`), and pages can be encoded in
-batches (`--batch-size`, default 2) with a terminal prompt `Should I start pages X? [y/N]` before
-each batch (`--no-confirm` skips it); a batch of 2 measured ~13.9 s/page vs ~12.4 s/page for
-one page per call. Measured on the development laptop with 500M: 10 s model load, 11.6–13.3 s
-per 120-DPI page, 0.14 s per query, ~284 KB per page, so the 1,712-page corpus is about a
-6-hour job and ~500 MB. `scripts/eval_visual.py`
-scores it on the tagged sheet. A 256M run on 16 Dec indexed the four OSTEP chapters (59 pages)
-and scored the 11 answerable questions whose expected document is built (13 skipped): Hit@1
-5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, with the state transition figure q09 at rank 1
-(`docs/eval/visual-eval.md`, `docs/eval/visual-eval.json`). The default was switched to 500M
-on 16 Dec, the 256M index was cleared, and the full 500M build is running; no 500M score exists
-yet. A question that describes only a figure still benefits from naming its topic, and no
-page is OCR'd; the rendered pane remains how a reader sees the diagram.
+the second stage encodes rendered pages with ColSmol-500M by default (256M is also in the setup
+script) into ~1,135 patch vectors of 128 dims and ranks pages by MaxSim (`src/visual.py`).
+`src.visual.ColSmolEmbedder` auto-selects device and dtype: Intel XPU (bf16), then NVIDIA CUDA
+(bf16 when supported, else fp16), then CPU (fp32); `--device` and `--dtype` override it. The XPU
+path was measured on the development laptop's Intel Arc 140V with `torch==2.16.0+xpu` and driver
+`32.0.101.9261`: model load ~5–15 s, ~0.46–0.90 s per 120-DPI page (batch 2), about 17–35× faster
+than CPU fp32's 11.6–13.3 s/page. A batch-size sweep on dense pages measured batch 2 fastest
+(~0.97 s/page); batch 4/8 were slower and batch 16 exceeded the 8 GB shared GPU memory, so the
+default stays 2. The CUDA path is implemented and auto-detected from `nvidia-smi` but was not
+measured on NVIDIA hardware here.
+
+`scripts/setup-vision.bat` detects the machine and installs the matching PyTorch build (Intel XPU
+when the Arc driver is ≥ `32.0.101.9033`, CUDA when `nvidia-smi` is present, otherwise CPU) plus
+`sentence-transformers[image]` and `peft` (the checkpoints are LoRA adapters), and prefetches the
+weights; `scripts/smoke_vision.py` checks one real page encodes on the selected runtime. The
+index is offline and resumable, one file per page (`scripts/build_visual_index.py`), and pages
+can be encoded in batches (`--batch-size`, default 2) with a terminal prompt
+`Should I start pages X? [y/N]` before each batch (`--no-confirm` skips it). On CPU, batch 2
+measured ~13.9 s/page vs ~12.4 s/page for one page per call; ~284 KB per page, so the 1,712-page
+corpus is about 6 hours on CPU and ~500 MB. `scripts/eval_visual.py` scores it on the tagged
+sheet. A 256M run on 16 Dec indexed the four OSTEP chapters (59 pages) and scored the 11
+answerable questions whose expected document is built (13 skipped): Hit@1 5/11 (45%), Hit@5
+9/11 (82%), MRR 0.58, with the state transition figure q09 at rank 1
+(`docs/eval/visual-eval.md`, `docs/eval/visual-eval.json`). The default was switched to 500M on
+16 Dec; the full 500M index is building on XPU and no 500M score exists yet. A question that
+describes only a figure still benefits from naming its topic, and no page is OCR'd; the rendered
+pane remains how a reader sees the diagram.

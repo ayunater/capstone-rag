@@ -137,7 +137,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         payload = json.loads(data)
         self.assertEqual(payload["values"]["top_k"], 5)
-        self.assertIn("embed_model", payload["read_only"])
+        self.assertEqual(payload["read_only"], [])
+        self.assertEqual(
+            [item["id"] for item in payload["providers"]],
+            ["lmstudio", "ollama", "openvino", "openai"],
+        )
         self.assertIn("settings.json", payload["settings_file"])
         self.assertTrue(payload["log_file"].endswith("app.log"))
 
@@ -162,13 +166,87 @@ class ServerTest(unittest.TestCase):
         save.assert_called_once()
         self.assertEqual(json.loads(data)["values"]["top_k"], 3)
 
+    def test_settings_write_accepts_provider_and_embedding_model(self) -> None:
+        saved: dict = {}
+
+        def fake_save(changes):
+            saved.update(changes)
+
+        with mock.patch("src.server.settings.save", side_effect=fake_save), mock.patch(
+            "src.server.settings.load",
+            side_effect=lambda: {
+                **settings.DEFAULTS,
+                "provider": "ollama",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "embed_model": "nomic-embed-text",
+            },
+        ):
+            status, _, data = self.request(
+                "POST",
+                "/api/settings",
+                {
+                    "changes": {
+                        "provider": "Ollama",
+                        "base_url": "http://127.0.0.1:11434/v1/",
+                        "embed_model": "nomic-embed-text",
+                    }
+                },
+            )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            saved,
+            {
+                "provider": "ollama",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "embed_model": "nomic-embed-text",
+            },
+        )
+        self.assertEqual(json.loads(data)["values"]["provider"], "ollama")
+
+    def test_ollama_route_gets_its_own_labels_and_hints(self) -> None:
+        config = {
+            **settings.DEFAULTS,
+            "provider": "ollama",
+            "base_url": "http://127.0.0.1:11434/v1",
+            "embed_model": "nomic-embed-text",
+            "answer_model": "qwen3.5:4b",
+        }
+        with mock.patch(
+            "src.server.settings.load", return_value=config
+        ), mock.patch(
+            "src.server.llm.list_models",
+            return_value=["nomic-embed-text", "qwen3.5:4b"],
+        ) as listed:
+            _, _, data = self.request("GET", "/api/setup")
+
+        payload = json.loads(data)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["provider"], "ollama")
+        self.assertEqual(payload["provider_label"], "Ollama")
+        self.assertEqual(payload["hint"], "Ollama is ready.")
+        self.assertEqual(listed.call_args.kwargs["provider"], "ollama")
+
+        with mock.patch(
+            "src.server.settings.load", return_value=config
+        ), mock.patch(
+            "src.server.llm.list_models",
+            side_effect=llm.LLMUnavailable("cannot reach Ollama at http://127.0.0.1:11434/v1"),
+        ):
+            _, _, data = self.request("GET", "/api/setup")
+        payload = json.loads(data)
+        self.assertFalse(payload["reachable"])
+        self.assertEqual(payload["provider_label"], "Ollama")
+        self.assertIn("Start Ollama", payload["hint"])
+
     def test_settings_write_rejects_bad_keys_and_types(self) -> None:
         cases = [
             ({"topk": 3}, 400),  # a typo must not be written and ignored
             ({"top_k": 99}, 400),
             ({"hybrid": "yes"}, 400),
             ({"base_url": "not a url"}, 400),
-            ({"embed_model": "other"}, 409),
+            ({"provider": "cloud"}, 400),
+            ({"embed_model": ""}, 400),
             ({}, 400),
         ]
         with mock.patch("src.server.settings.save") as save:
@@ -239,6 +317,8 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(payload["reachable"])
         self.assertEqual(payload["missing"], [])
         self.assertEqual(payload["hint"], "LM Studio is ready.")
+        self.assertEqual(payload["provider"], "lmstudio")
+        self.assertEqual(payload["provider_label"], "LM Studio")
 
     def test_setup_probe_reports_a_stopped_lmstudio(self) -> None:
         defaults = dict(settings.DEFAULTS)

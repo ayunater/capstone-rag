@@ -54,30 +54,63 @@ def render(pdf: Path, page_number: int) -> Path:
         document.close()
 
 
-def run(name: str, model_name: str, image: Path) -> None:
+def runtime(torch) -> tuple[str, str]:
+    """Same auto choice as src.visual: XPU, then CUDA, then CPU."""
+    try:
+        if getattr(torch, "xpu", None) is not None and torch.xpu.is_available():
+            return "xpu", "bfloat16"
+        if torch.cuda.is_available():
+            try:
+                bf16 = bool(torch.cuda.is_bf16_supported())
+            except Exception:
+                bf16 = False
+            return "cuda", "bfloat16" if bf16 else "float16"
+    except Exception:
+        pass
+    return "cpu", "float32"
+
+
+def as_array(item):
+    import numpy as np
+
+    if hasattr(item, "detach"):
+        item = item.detach().cpu().float().numpy()
+    return np.asarray(item, dtype=np.float32)
+
+
+def run(name: str, model_name: str, image: Path, device: str, dtype: str) -> None:
     import torch
     from sentence_transformers import MultiVectorEncoder
 
-    print(f"\n--- {name}: {model_name} ---")
-    model = MultiVectorEncoder(model_name)
+    print(f"\n--- {name}: {model_name} on {device}/{dtype} ---")
+    model = MultiVectorEncoder(
+        model_name, device=device, model_kwargs={"dtype": getattr(torch, dtype)}
+    )
     query_vectors = model.encode_query([QUERY])
     page_vectors = model.encode_document([str(image)])
-    score = model.similarity(query_vectors, page_vectors)[0][0]
+    query = as_array(query_vectors[0])
+    page = as_array(page_vectors[0])
+    scores = model.similarity(query_vectors, page_vectors)
+    score = float(as_array(scores).reshape(-1)[0])
 
-    print(f"query shape: {tuple(query_vectors[0].shape)}")
-    print(f"page  shape: {tuple(page_vectors[0].shape)}")
-    print(f"score:       {float(score):.4f}")
-    if float(score) != float(score):  # NaN
+    print(f"query shape: {query.shape}")
+    print(f"page  shape: {page.shape}")
+    print(f"score:       {score:.4f}")
+    if score != score:  # NaN
         raise SystemExit("score is NaN")
-    if tuple(query_vectors[0].shape)[-1] != 128:
+    if query.shape[-1] != 128 or page.shape[-1] != 128:
         raise SystemExit("unexpected embedding width; expected 128")
-    if tuple(page_vectors[0].shape)[-1] != 128:
-        raise SystemExit("unexpected page embedding width; expected 128")
 
     del model, query_vectors, page_vectors
     gc.collect()
-    if torch.cuda.is_available():
+    if device == "cuda" and torch.cuda.is_available():
         torch.cuda.empty_cache()
+    elif (
+        device == "xpu"
+        and getattr(torch, "xpu", None) is not None
+        and torch.xpu.is_available()
+    ):
+        torch.xpu.empty_cache()
 
 
 def main() -> int:
@@ -91,8 +124,16 @@ def main() -> int:
 
     import torch
 
+    device, dtype = runtime(torch)
+    xpu_available = bool(
+        getattr(torch, "xpu", None) is not None and torch.xpu.is_available()
+    )
     print(f"python {sys.version.split()[0]}")
-    print(f"torch {torch.__version__}, cuda available: {torch.cuda.is_available()}")
+    print(
+        f"torch {torch.__version__}, xpu available: {xpu_available}, "
+        f"cuda available: {torch.cuda.is_available()}"
+    )
+    print(f"encoder runtime: {device}/{dtype}")
 
     pdf, page_number = pick_page()
     image = render(pdf, page_number)
@@ -101,7 +142,7 @@ def main() -> int:
     try:
         names = ["500m", "256m"] if args.both else ["500m"]
         for name in names:
-            run(name.upper(), MODELS[name], image)
+            run(name.upper(), MODELS[name], image, device, dtype)
     finally:
         image.unlink(missing_ok=True)
 

@@ -24,7 +24,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from src import llm, settings
+from src import llm, providers, settings
 from src.corpus import document_titles
 from src.llm import LLMError
 from src.pageimage import PageImageError, render_sources
@@ -322,6 +322,7 @@ def ask(
         on_text=on_text,
         model=model,
         base_url=config["base_url"],
+        provider=config.get("provider", providers.DEFAULT_PROVIDER),
         timeout=config["request_timeout"],
         options={"temperature": 0.1, "num_ctx": profile["num_ctx"]},
     )

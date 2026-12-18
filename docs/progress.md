@@ -22,7 +22,7 @@ PDF ──► pages ──► chunks ──► vectors ──► search ──�
 | --- | --- | --- |
 | Load | PyMuPDF reads each page, keeps page number, size, image count | done |
 | Chunk | cuts text into 800-char pieces that never cross a page | done |
-| Embed | `text-embedding-nomic-embed-text-v1.5` via LM Studio, 768-dim, with the model's task prefixes, cached on disk | done |
+| Embed | `text-embedding-nomic-embed-text-v1.5` via LM Studio by default (optional Ollama/OpenVINO/OpenAI-compatible routes), 768-dim, with the model's task prefixes, cached on disk | done |
 | Retrieve | top-k by cosine similarity over chunks, then expand the winning chunks to whole pages | done |
 | Answer | 4B model writes the reply from the retrieved pages, cites pages | done |
 
@@ -39,10 +39,15 @@ job: the window polls `GET /api/upload/status`, shows percent and chunks embedde
 copy and partial chunk file. History became a real page on 31 Dec; the author reports the installer works on the college
 system and installs the Python packages, but a clean-VM confirmation is still open (item 5.2).
 On 31 Dec the model backend moved from Ollama to LM Studio and the corpus was re-embedded; LM Studio serves an
-OpenAI-compatible API on the same machine. Page-image retrieval (ColSmol) is the final feature,
-built in `src/visual.py` with its own offline index; the four OSTEP chapters (59 pages) are
-indexed and a partial Phase 2 score on the 11 questions with built documents is recorded in
-`docs/eval/visual-eval.md` (13 questions skipped, remaining documents not built). The earlier
+OpenAI-compatible API on the same machine. Settings can also switch to Ollama, OpenVINO Model Server or
+another OpenAI-compatible route, with route-specific validation and hints (`src/providers.py`); changing the
+embedding model is refused at query time until the text vectors are rebuilt. Page-image retrieval (ColSmol)
+is the final feature, built in `src/visual.py` with its own offline index. `ColSmolEmbedder` auto-selects
+Intel XPU (bf16), then NVIDIA CUDA (implemented, not measured on NVIDIA hardware here), then CPU (fp32);
+on the development laptop's Intel Arc 140V the XPU path measured ~0.90 s per 120-DPI page (batch 2) vs
+15.9–17.4 s/page CPU on OSTEP and ~19.7 s/page on liec. The four OSTEP chapters (59 pages) were scored with
+256M for a partial Phase 2 result on the 11 questions with built documents
+(`docs/eval/visual-eval.md`, 13 skipped); the 500M full index is being built on XPU. The earlier
 "cut" notes were corrected on 16 Dec. The author's 16 Dec estimate is 70–80% complete, with a self-set planned
 final date of 31 Dec (not a mentor-imposed deadline; 15 Jan is the hard submission limit);
 January is report and submission only.
@@ -59,20 +64,21 @@ January is report and submission only.
 | `src/paths.py` | 167 | per-user settings folder, project index folder, upload folder, log folder, one place that decides all four |
 | `src/settings.py` | 149 | the only module that reads/writes `settings.json`: defaults, env overrides, atomic save |
 | `src/logs.py` | 103 | one rotating log file and hooks for uncaught exceptions; the folder opens from Settings |
-| `src/embed.py` | 411 | chunks to 768-d vectors through LM Studio with the model's task prefixes, cached by chunk hash, model and prefix |
-| `src/llm.py` | 239 | one OpenAI-compatible client for LM Studio: model list, chat and SSE streaming with thinking off by default; transport drops become a retryable error and read timeouts name the Request timeout setting |
-| `src/search.py` | 455 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor |
+| `src/embed.py` | 426 | chunks to 768-d vectors through the selected local route with the model's task prefixes, cached by chunk hash, model and prefix; retries transient transport failures and reports provider-aware errors |
+| `src/llm.py` | 280 | one OpenAI-compatible client for the selected local route (LM Studio default): model list, chat and SSE streaming, provider-aware unreachable/timeout errors, and thinking disabled via `reasoning_effort` only on routes that support it |
+| `src/providers.py` | 178 | provider registry shared by the transport, settings API, setup check and React UI: LM Studio (default), Ollama, OpenVINO Model Server and generic OpenAI-compatible servers, with base URLs, model hints, setup copy and reasoning-flag support |
+| `src/search.py` | 486 | question → cosine hits with the query prefix, optional single-document scope, expansion to whole pages; hybrid mode fuses page-level cosine and BM25 (see `src/lexical.py`); the matching chunk is kept as the page anchor; refuses vector files built across mixed embedding models and refuses query models that differ from the saved vectors |
 | `src/lexical.py` | 211 | page-level BM25 and the repeated-term gate: tokenizer, minimal stemmer, term counts, document frequencies |
 | `src/answer.py` | 422 | retrieved pages, numbered and labelled with their manifest title, become the prompt; `top_k` for normal mode, six for `--detailed`; drops out-of-range markers, flags cited sources, windows a long page around the matching chunk; optional history and a live text callback |
 | `src/chat.py` | 197 | a terminal conversation: follow-up retrieval, last three turns, streamed output, `/sources`, `/exit` |
 | `src/library.py` | 238 | add/list/remove a user PDF: chunk, embed, registry at `index/library.json`, duplicate-id and no-text refusals; a failed or cancelled embedding removes its chunk file |
 | `src/evaluate.py` | 365 | run the tagged question sheet: retrieval ranks, cited pages, refusals, per-tag table |
 | `src/pageimage.py` | 286 | cited page → cached PNG, keyed on document hash, page and DPI; renders vector figures instead of harvesting embedded images |
-| `src/server.py` | 1155 | the window's seam: health with an app marker and version (read from `VERSION`), documents with a demo/user flag, suggestions filtered to documents actually in the index, `POST /api/ask` as newline-delimited JSON (a closed reader raises `ClientGone` so the model stream closes), uploads as a background job (`POST /api/upload` returns 202 with a job id, `GET /api/upload/status?job=...` reports stage/done/total/percent, `POST /api/upload/cancel` stops between batches and removes the saved copy, one upload at a time), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings`, `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
+| `src/server.py` | 1161 | the window's seam: health with an app marker and version (read from `VERSION`), documents with a demo/user flag, suggestions filtered to documents actually in the index, `POST /api/ask` as newline-delimited JSON (a closed reader raises `ClientGone` so the model stream closes), uploads as a background job (`POST /api/upload` returns 202 with a job id, `GET /api/upload/status?job=...` reports stage/done/total/percent, `POST /api/upload/cancel` stops between batches and removes the saved copy, one upload at a time), `DELETE /api/documents`, page PNGs with an optional thumbnail DPI, `GET/POST /api/settings` (provider selector and embedding-model edit allowed; route-specific `/api/setup` test), `POST /api/test`, `POST /api/logs/open`, static `web/dist`; one cached index, a 20-session cap, a per-session ask lock, Host check, injected token and body caps |
 | `src/desktop.py` | 130 | pywebview window around the loopback server: health probe so a second launch reuses a running API, `--dev` against Vite, fixed port for the session origin, startup logging |
-| `web/` | 4,822 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button and a progress bar with percentage, chunks embedded and a Cancel button while indexing, streamed conversation with clickable `[n]` and a Stop button (or Escape) that cancels the generation and keeps the partial text marked not saved, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (model, `top_k`, hybrid, base URL, timeout, Test, Open log folder), first-run LM Studio banner; black and white terminal themes |
+| `web/` | 4,822 | React + Vite: full-bleed three-column shell, nav with upload plus, greeting and three sheet questions, a History page that reopens or deletes saved conversations, Documents split into Your PDFs and Demo library with a remove button and a progress bar with percentage, chunks embedded and a Cancel button while indexing, streamed conversation with clickable `[n]` and a Stop button (or Escape) that cancels the generation and keeps the partial text marked not saved, source rows with thumbnails, cited-page pane with an enlarged scrolling viewer, scope select, Settings page (provider/model route, answer and embedding models, `top_k`, hybrid, base URL, timeout, Test, Open log folder), provider-aware first-run banner; black and white terminal themes |
 | `src/suggestions.py` | 44 | one real question per tag for the first screen, with the document the sheet expects |
-| `tests/` | 17 test files | 256 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library (including cleanup after a cancelled embedding), evaluation, page rendering, page-image retrieval (MaxSim, resumable builds, model/PDF guards, ranking, CLI), prompt titles, the LM Studio transport (including timeouts), version/packaging honesty (one `VERSION`, non-bundled PDFs and index files left out of the installer), and the loopback API, including upload progress, cancel cleanup, a second upload refused while one runs, removal, a closed reader, the first-run setup probe, settings validation, suggestion filtering and log setup |
+| `tests/` | 18 test files | 274 unittest checks for corpus bounds, loader, chunker, paths, settings, vector cache, prefixes, search, page expansion, hybrid ranking, answer, chat, library (including cleanup after a cancelled embedding), evaluation, page rendering, page-image retrieval (MaxSim, XPU/CUDA/CPU device and dtype selection, resumable builds and runtime reporting, model/PDF guards, ranking, CLI), prompt titles, multi-provider transport and setup detection (including timeouts and reasoning flags), version/packaging honesty (one `VERSION`, non-bundled PDFs and index files left out of the installer), and the loopback API, including upload progress, cancel cleanup, a second upload refused while one runs, removal, a closed reader, the first-run setup probe, settings validation per provider, suggestion filtering and log setup |
 | `data/sources.json` | — | the manifest: 8 documents, licences, page ranges, and `bundle: false` on the four OSTEP chapters |
 | `LICENSE`, `THIRD_PARTY.md` | — | MIT for the project code; per-document terms and sources, including why OSTEP is not redistributed in the installer |
 | `scripts/fetch_ostep.py` | 82 | downloads the four free OSTEP chapters from the official URLs into `data/pdfs/` for a local checkout |
@@ -81,12 +87,14 @@ January is report and submission only.
 | `docs/pdf-list.md` | — | bibliography: title, source, licence, page count |
 | `data/questions.jsonl` | 29 | tagged question sheet: question, expected page(s), tag, and the evidence note |
 | `docs/eval/phase1-text.md` | — | the recorded Phase 1 run: per-tag scores plus per-question rank and cited pages |
-| `scripts/setup-vision.bat` | 60 | one-time setup for the page-image retriever: upgrades pip, installs CPU torch/torchvision, `sentence-transformers[image]` and `peft`, and prefetches the ColSmol-256M and 500M weights |
-| `scripts/smoke_vision.py` | 113 | independent check that a query and one real corpus page encode (fp32 on CPU), before retrieval depends on it |
-| `src/visual.py` | 637 | page-image retrieval: ColSmol-500M default embedder (fp32 CPU torch; 256M by `--model`), MaxSim score, resumable per-document index under `index/visual/<doc>/pNNNN.npy`, batched page encoding (`--batch-size`, default 2) with per-batch `confirm` pause, search and CLI |
-| `scripts/build_visual_index.py` | 246 | offline, resumable index builder: renders pages, encodes up to `--batch-size` together (default 2), asks `Should I start pages X? [y/N]` before each batch in a terminal (`--no-confirm` skips), writes one `.npy` per page with progress and ETA; `--limit`, `--doc`, `--pdf`, `--force` |
-| `scripts/eval_visual.py` | 167 | Phase 2 retrieval score on the tagged sheet: Hit@1, Hit@5, MRR, per-question ranks, query time; skips questions whose expected document has no built index and counts them; writes `docs/eval/visual-eval.json` |
-| `tests/test_visual.py` | 451 | MaxSim maths, resumable/forced builds, batched builds, per-batch confirm stop and batch-size guards, changed-PDF and wrong-model guards, ranking order, page-text joining, CLI, missing-dependency message; fake embedder, no torch |
+| `scripts/detect_vision_torch.py` | 98 | hardware probe used by the setup script: picks `xpu` (Intel Arc + driver >= `32.0.101.9033`), `cuda` (`nvidia-smi` present) or `cpu`, honoring `CAPSTONE_RAG_VISION_TORCH` |
+| `scripts/setup-vision.bat` | 106 | one-time setup for the page-image retriever: upgrades pip, installs the matching PyTorch/torchvision wheels (XPU, CUDA or CPU), `sentence-transformers[image]` and `peft`, and prefetches the ColSmol-256M and 500M weights |
+| `scripts/smoke_vision.py` | 154 | independent check that a query and one real corpus page encode (auto XPU/CUDA/CPU, `--device`/`--dtype` overrides), before retrieval depends on it |
+| `src/visual.py` | 734 | page-image retrieval: ColSmol-500M default embedder (auto XPU/CUDA/CPU, bf16/fp16/fp32 defaults, 256M by `--model`), MaxSim score, resumable per-document index under `index/visual/<doc>/pNNNN.npy`, batched page encoding (`--batch-size`, default 2) with per-batch `confirm` pause, search and CLI |
+| `scripts/build_visual_index.py` | 279 | offline, resumable index builder: renders pages, encodes up to `--batch-size` together (default 2) on the selected runtime (`--device`, `--dtype`), asks `Should I start pages X? [y/N]` before each batch in a terminal (`--no-confirm` skips), writes one `.npy` per page with progress and ETA; `--limit`, `--doc`, `--pdf`, `--force` |
+| `scripts/eval_visual.py` | 181 | Phase 2 retrieval score on the tagged sheet: Hit@1, Hit@5, MRR, per-question ranks, query time, runtime reporting; skips questions whose expected document has no built index and counts them; writes `docs/eval/visual-eval.json` |
+| `tests/test_visual.py` | 539 | MaxSim maths, resumable/forced builds, batched builds, per-batch confirm stop and batch-size guards, changed-PDF and wrong-model guards, runtime selection (XPU/CUDA/CPU, dtype defaults, explicit overrides, optimiser fallback), ranking order, page-text joining, CLI, missing-dependency message; fake embedder, no torch |
+| `tests/test_vision_setup.py` | 59 | setup-time hardware detection and wheel selection for Intel XPU, NVIDIA CUDA, CPU fallback and env override, without real GPU hardware |
 | `docs/eval/visual-eval.md` | — | Partial Phase 2 result (256M run; default since switched to 500M): four OSTEP chapters (59 pages), 11/24 questions scored, 13 skipped, Hit@1 5/11 (45%), Hit@5 9/11 (82%), MRR 0.58, q09 figure rank 1; caveats and pending build |
 | `docs/eval/visual-eval.json` | — | Raw per-question ranks and top-k pages from that 256M partial run; mean warm query 0.19 s |
 | `docs/eval/qwen-9b-perf.md` | — | qwen3.5-9b short performance check (3 questions): preloaded/warm state (load time not recorded), retrieval, first piece, total, citations, and why it is not a hand-score benchmark |
@@ -261,15 +269,18 @@ figure detector. The renderer landed 19 Dec and the pane that shows these PNGs i
 DPI: one render per cited page, cached on disk by document hash,
 DPI and page number. `image_count` stays in the loader as a weak hint about scans, never as a
 figure detector. The second stage, **page-image retrieval** (`src/visual.py`), encodes those
-renders with ColSmol-500M by default on CPU torch (fp32; 256M selectable with `--model`) into
+renders with ColSmol-500M by default (256M selectable with `--model`) into
 ~1,135 patch vectors of 128 dims per page and ranks pages by MaxSim (sum over query patches of
-the best page-patch dot product). It is the final feature; the index is built offline and
+the best page-patch dot product). `ColSmolEmbedder` auto-selects Intel XPU (bf16), then NVIDIA
+CUDA (implemented, not measured on NVIDIA hardware here), then CPU (fp32); `--device`/`--dtype`
+override it or refuse an unavailable runtime. Measured on the development laptop's Intel Arc 140V:
+~0.90 s per 120-DPI page with batch 2 (vs 15.9-17.4 s/page CPU on OSTEP and ~19.7 s/page on
+liec), model load ~5-15 s, ~1 GB XPU memory; batch 4/8 were slower and batch 16 ran out of the
+8 GB shared GPU memory, so batch 2 remains the default. The index is built offline and
 resumable by `scripts/build_visual_index.py` (pages can be encoded in batches of `--batch-size`,
 default 2, with a `Should I start pages X? [y/N]` prompt before each batch in a terminal;
-`--no-confirm` skips it; a batch of 2 measured ~13.9 s/page vs ~12.4 s/page single) because a
-page costs ~12 s on CPU and ~284 KB on disk, and `scripts/eval_visual.py` scores it on the tagged sheet. A 256M run indexed the four
-OSTEP chapters (59 pages) and produced the recorded partial score; the model was switched to
-500M on 16 Dec and the full rebuild is running. No OCR is involved: the image retriever ranks
+`--no-confirm` skips it), ~284 KB per page on disk, and `scripts/eval_visual.py` scores it on the
+tagged sheet. A 256M run indexed the four OSTEP chapters (59 pages) and produced the recorded partial score; the model was switched to 500M on 16 Dec and the full XPU rebuild is running. No OCR is involved: the image retriever ranks
 pages, it never turns a picture into quoted text. Earlier notes that ColSmol was cut at the
 end of week 4 were wrong and were corrected on 16 Dec.
 

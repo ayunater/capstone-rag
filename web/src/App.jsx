@@ -12,7 +12,7 @@ import History from './components/History'
 import { clearHistory, loadHistory, removeConversation, saveConversation } from './history'
 import { applyTheme, loadTheme, nextTheme } from './theme'
 
-const IDLE = { text: 'Ready.', hint: 'on-device · LM Studio', tone: 'idle' }
+const IDLE = { text: 'Ready.', hint: 'on-device', tone: 'idle' }
 
 function hintFor(scope) {
   return scope ? `scope · ${scope}` : 'all documents'
@@ -623,6 +623,7 @@ export default function App() {
           uploading={uploading}
           theme={theme}
           onTheme={cycleTheme}
+          providerLabel={setup?.provider_short || setup?.provider_label || 'LM Studio'}
         />
 
         <main className="main">

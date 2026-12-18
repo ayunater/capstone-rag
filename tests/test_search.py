@@ -171,7 +171,44 @@ class SearchTest(unittest.TestCase):
             chunks_sha256="hash",
             doc_prefix="search_document: ",
         )
-        self.assertEqual(len(load_index(self.vectors, self.chunks)), 1)
+        index = load_index(self.vectors, self.chunks)
+        self.assertEqual(len(index), 1)
+        self.assertEqual(index.model, "nomic-embed-text")
+
+    def test_query_model_must_match_the_saved_vectors(self) -> None:
+        self.write_pair(
+            ["doc:1:1"],
+            [[1.0, 0.0]],
+            [record("doc:1:1", 1, "a")],
+        )
+        index = load_index(self.vectors, self.chunks)
+
+        with mock.patch("src.search.embed_texts") as embedded:
+            with self.assertRaises(SearchError) as caught:
+                search("question", index=index, model="another-model")
+
+        self.assertIn("test-model", str(caught.exception))
+        self.assertIn("another-model", str(caught.exception))
+        self.assertIn("--build --force", str(caught.exception))
+        embedded.assert_not_called()
+
+    def test_vector_files_with_mixed_models_are_refused(self) -> None:
+        write_chunks(self.chunks / "abc123.jsonl", [record("doc:1:1", 1, "a")])
+        write_chunks(self.chunks / "def456.jsonl", [record("doc:2:1", 1, "b")])
+        for stem, model in (("abc123", "model-a"), ("def456", "model-b")):
+            embed.write_index(
+                self.vectors / f"{stem}.npz",
+                chunk_ids=[f"doc:{1 if stem == 'abc123' else 2}:1"],
+                vectors=np.ones((1, 2), dtype=np.float32),
+                model=model,
+                chunks_sha256="hash",
+            )
+
+        with self.assertRaises(SearchError) as caught:
+            load_index(self.vectors, self.chunks)
+
+        self.assertIn("mix embedding models", str(caught.exception))
+        self.assertIn("--build --force", str(caught.exception))
 
     def test_empty_question_is_rejected(self) -> None:
         with self.assertRaises(SearchError):

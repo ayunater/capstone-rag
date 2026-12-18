@@ -13,12 +13,13 @@ export default function SetupCheck({ setup, checking, onRecheck, onDismiss }) {
 
   const missing = setup.missing || []
   const reachable = setup.reachable !== false
+  const label = setup.provider_label || 'The model server'
 
   return (
     <section className="setupcheck" aria-live="polite">
       <div className="setuphead">
         <Icon name="alert" size={16} />
-        <span>LM Studio is not ready</span>
+        <span>{label} is not ready</span>
         <button
           type="button"
           className="setupclose"
@@ -53,8 +54,8 @@ export default function SetupCheck({ setup, checking, onRecheck, onDismiss }) {
         </button>
         <span className="setupbase">
           {setup.base_url
-            ? `LM Studio at ${setup.base_url}`
-            : "Start LM Studio's local server, then check again."}
+            ? `${label} at ${setup.base_url}`
+            : 'Start the model server, then check again.'}
         </span>
       </div>
     </section>

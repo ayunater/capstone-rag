@@ -40,6 +40,19 @@ class ListModelsTest(unittest.TestCase):
         self.assertIn("cannot reach LM Studio", str(caught.exception))
         self.assertIn("127.0.0.1:1234", str(caught.exception))
 
+    def test_a_missing_ollama_server_is_named_in_the_error(self) -> None:
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=urllib.error.URLError("refused")
+        ):
+            with self.assertRaises(llm.LLMUnavailable) as caught:
+                llm.list_models(
+                    "http://127.0.0.1:11434/v1",
+                    provider="ollama",
+                )
+
+        self.assertIn("cannot reach Ollama", str(caught.exception))
+        self.assertIn("127.0.0.1:11434", str(caught.exception))
+
 
 class ChatTest(unittest.TestCase):
     def test_text_is_sent_to_chat_completions_with_thinking_off(self) -> None:
@@ -75,6 +88,34 @@ class ChatTest(unittest.TestCase):
             )
 
         self.assertNotIn("reasoning_effort", request_payload(opened.call_args.args[0]))
+
+    def test_generic_routes_omit_the_thinking_flag(self) -> None:
+        for provider in ("openvino", "openai"):
+            reply = body(choices=[{"message": {"content": "answer"}}])
+            with mock.patch("urllib.request.urlopen", return_value=reply) as opened:
+                llm.chat(
+                    [{"role": "user", "content": "q"}],
+                    model="m",
+                    base_url="http://127.0.0.1:8000/v1",
+                    timeout=10,
+                    provider=provider,
+                )
+            self.assertNotIn(
+                "reasoning_effort", request_payload(opened.call_args.args[0])
+            )
+
+    def test_ollama_payload_disables_thinking(self) -> None:
+        reply = body(choices=[{"message": {"content": "answer"}}])
+        with mock.patch("urllib.request.urlopen", return_value=reply) as opened:
+            llm.chat(
+                [{"role": "user", "content": "q"}],
+                model="qwen3.5:4b",
+                base_url="http://127.0.0.1:11434/v1",
+                timeout=10,
+                provider="ollama",
+            )
+        payload = request_payload(opened.call_args.args[0])
+        self.assertEqual(payload["reasoning_effort"], "none")
 
     def test_an_empty_reply_is_an_error_not_an_empty_answer(self) -> None:
         reply = body(choices=[{"message": {"content": ""}}])
